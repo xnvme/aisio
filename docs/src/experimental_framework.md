@@ -45,7 +45,7 @@ configuration pins; the ``poc`` tag pins its own.
 | NVIDIA   | nvidia-fs                  | 12.8.x               | APT           | PoC stack: GPUDirect Storage kernel module                                                                                          |
 | OS       | Ubuntu Server              | 26.04                | ISO           | 26.04 stack: current base OS (GA 7.0 kernel)                                                                                        |
 | Kernel   | upcie-experimental         | {{ ver_upcie_experimental }} | DKMS  | 26.04 stack: out-of-tree modules released by uPCIe; the dma-buf importer and the IOMMU physical-address mapper                      |
-| NVIDIA   | nvidia-driver-580-open     | 580 (open)           | APT           | 26.04 stack: open-kernel-module driver from the distro 'restricted' repo                                                            |
+| NVIDIA   | nvidia-open                | 620.70.10            | APT           | 26.04 stack: open-kernel-module driver from NVIDIA's ubuntu2604 repo; maps a dma-buf into the NVMe device's IOMMU domain itself     |
 | NVIDIA   | CUDA Toolkit               | 13                   | APT           | 26.04 stack: CUDA from NVIDIA's ubuntu2604 repo                                                                                     |
 | NVIDIA   | DCGM                       | 4.x (cuda13)         | APT           | 26.04 stack: GPU telemetry (nv-hostengine + dcgmi); collects the GPU metrics reported by the benchmark workflows                    |
 | AMD      | ROCm (HIP + HSA)           | 7.1                  | APT           | 26.04 stack: ROCm userspace from 26.04 'universe'; in-tree amdgpu, no DKMS                                                          |

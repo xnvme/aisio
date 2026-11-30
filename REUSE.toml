@@ -8,3 +8,10 @@ path = "**"
 precedence = "aggregate"
 SPDX-FileCopyrightText = "Samsung Electronics Co., Ltd"
 SPDX-License-Identifier = "BSD-3-Clause"
+
+# NVIDIA's open-gpu-kernel-modules, which the patch changes, is MIT licensed
+[[annotations]]
+path = "auxiliary/nvidia_pal.patch"
+precedence = "override"
+SPDX-FileCopyrightText = ["NVIDIA CORPORATION & AFFILIATES", "Samsung Electronics Co., Ltd"]
+SPDX-License-Identifier = "MIT"
