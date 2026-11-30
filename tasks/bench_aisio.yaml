@@ -82,6 +82,7 @@ steps:
       xal_shm: "{{ config.aisio.xal_shm_name }}"
       batch_size: 26
       batches: 1
+      iosize: 4096
 
   - name: tiktokish-gpu
     uses: filperf
@@ -93,6 +94,7 @@ steps:
       xal_shm: "{{ config.aisio.xal_shm_name }}"
       batch_size: 26
       batches: 1
+      iosize: 4096
       queue_depth: 512
 
   - name: tiktokish-p2p
@@ -105,6 +107,7 @@ steps:
       xal_shm: "{{ config.aisio.xal_shm_name }}"
       batch_size: 26
       batches: 1
+      iosize: 4096
 
   - name: imagenetish
     uses: filperf
@@ -116,6 +119,7 @@ steps:
       xal_shm: "{{ config.aisio.xal_shm_name }}"
       batch_size: 1024
       batches: 300
+      iosize: 4096
 
   - name: imagenetish-gpu
     uses: filperf
@@ -127,6 +131,7 @@ steps:
       xal_shm: "{{ config.aisio.xal_shm_name }}"
       batch_size: 1024
       batches: 300
+      iosize: 4096
       queue_depth: 512
 
   - name: imagenetish-p2p
@@ -139,6 +144,7 @@ steps:
       xal_shm: "{{ config.aisio.xal_shm_name }}"
       batch_size: 1024
       batches: 300
+      iosize: 4096
 
   - name: filesize8gib
     uses: filperf
@@ -150,6 +156,7 @@ steps:
       xal_shm: "{{ config.aisio.xal_shm_name }}"
       batch_size: 1
       batches: 10
+      iosize: 4096
 
   - name: filesize8gib-gpu
     uses: filperf
@@ -161,6 +168,7 @@ steps:
       xal_shm: "{{ config.aisio.xal_shm_name }}"
       batch_size: 1
       batches: 10
+      iosize: 4096
       queue_depth: 512
 
   - name: filesize8gib-p2p
@@ -173,6 +181,7 @@ steps:
       xal_shm: "{{ config.aisio.xal_shm_name }}"
       batch_size: 1
       batches: 10
+      iosize: 4096
 
   - name: daemons_stop
     run: |

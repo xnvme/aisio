@@ -27,6 +27,7 @@ def add_args(parser: ArgumentParser):
     parser.add_argument("--warmup", type=int, default=1)
     parser.add_argument("--gpu_nqueues", type=int, default=4)
     parser.add_argument("--queue_depth", type=int, default=128)
+    parser.add_argument("--iosize", type=int, default=4096)
     parser.add_argument("--homi_id", type=int, default=1)
     parser.add_argument("--xal_shm", type=str, default="/xal_dev0")
     parser.add_argument("--repetitions", type=int, default=1)
@@ -51,6 +52,7 @@ def get_opts(args, backend):
         if backend == "aisio-cpu" and args.copy_to_gpu:
             out += "--copy-to-gpu "
         out += f"--queue-depth {args.queue_depth} "
+        out += f"--iosize {args.iosize} "
     return out
 
 
