@@ -94,7 +94,7 @@ steps:
   - name: packages
     run: |
       apt-get -qy update
-      DEBIAN_FRONTEND=noninteractive apt-get -qy install bc bison build-essential cpio flex git kmod libelf-dev libssl-dev patch rsync wget zstd
+      DEBIAN_FRONTEND=noninteractive apt-get -qy install bc bison build-essential cpio flex git kmod libelf-dev libssl-dev patch rsync zstd
 
   - name: kernel_fetch
     run: |
@@ -127,6 +127,12 @@ steps:
       cd {{ config.pal.workdir }}/linux; make -s -j$(nproc)
       cd {{ config.pal.workdir }}/linux; make -s headers_install
 
+  - name: nvidia_patch
+    uses: core.put
+    with:
+      src: "{{ resources.auxiliary.nvidia_pal.path }}"
+      dst: "{{ config.pal.workdir }}/nvidia-pal.patch"
+
   # A patched copy of the driver's source, built by hand, as DKMS would build
   # the unpatched one. nvidia-peermem needs MLNX_OFED, which the stack does not
   # install. The conftest result shows that the PAL exporter is built in.
@@ -134,7 +140,6 @@ steps:
     run: |
       rm -rf {{ config.pal.workdir }}/nvidia
       cp -r /usr/src/nvidia-{{ config.pal.nvidia.version }} {{ config.pal.workdir }}/nvidia
-      wget -qO {{ config.pal.workdir }}/nvidia-pal.patch {{ config.pal.nvidia.remote }}/commit/{{ config.pal.nvidia.commit }}.patch
       cd {{ config.pal.workdir }}/nvidia; patch -p2 --dry-run < ../nvidia-pal.patch
       cd {{ config.pal.workdir }}/nvidia; patch -s -p2 < ../nvidia-pal.patch
       cd {{ config.pal.workdir }}/nvidia; make -s -j$(nproc) SYSSRC={{ config.pal.workdir }}/linux NV_EXCLUDE_KERNEL_MODULES=nvidia-peermem modules
