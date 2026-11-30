@@ -49,7 +49,7 @@ path = "/root/aisio/xal"
 
 [fil.repository]
 remote = "https://github.com/xnvme/fil"
-tag = "v0.6.0"
+tag = "v0.7.0"
 path = "/root/aisio/fil"
 
 # Its aisio backend and examples need CUDA; without it only the reference
