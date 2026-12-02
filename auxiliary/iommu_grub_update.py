@@ -4,7 +4,9 @@
 # SPDX-License-Identifier: BSD-3-Clause
 
 """
-Update /etc/default/grub for the IOMMU overhead benchmark.
+Write the IOMMU boot mode of the IOMMU overhead benchmark into the grub
+defaults. It goes into /etc/default/grub.d/zz-aisio-iommu.cfg when the host has
+/etc/default/grub.d, and into /etc/default/grub otherwise.
 """
 
 import re
@@ -21,6 +23,11 @@ iommu_strict = bool(int(sys.argv[2])) if len(sys.argv) > 2 else False
 
 grub = Path("/etc/default/grub")
 backup = Path("/etc/default/grub.aisio-iommu-overhead.bak")
+# Sourced after /etc/default/grub and after every other file beside it, so a
+# file there that sets GRUB_CMDLINE_LINUX_DEFAULT outright, as Ubuntu's cloud
+# images do, cannot drop the tokens. Only Debian's grub-mkconfig reads it.
+dropin_dir = Path("/etc/default/grub.d")
+dropin = dropin_dir / "zz-aisio-iommu.cfg"
 text = grub.read_text()
 if not backup.exists():
     backup.write_text(text)
@@ -70,4 +77,39 @@ if count == 0:
         + '"\n'
     )
 
-grub.write_text(updated)
+
+def dropin_text():
+    """
+    A grub.d snippet that replaces every IOMMU token on the command line
+    with this boot's, so the kernel gets exactly one setting. Padding and a
+    second pass make sed match whole and adjacent tokens.
+    """
+    strip = "; ".join(
+        "s/ " + re.escape(t).replace("\\=", "=") + " / /g" for t in sorted(DROP_TOKENS)
+    )
+    tidy = "s/  */ /g; s/^ //; s/ $//"
+
+    def stripped(var):
+        return (
+            f'{var}="$(printf \' %s \' "${{{var}:-}}" | '
+            f'sed -e "$_aisio_strip" -e "$_aisio_strip" -e \'{tidy}\')"'
+        )
+
+    return "\n".join(
+        [
+            "# Written by AiSIO; delete it to undo",
+            f"_aisio_strip='{strip}'",
+            stripped("GRUB_CMDLINE_LINUX"),
+            stripped("GRUB_CMDLINE_LINUX_DEFAULT"),
+            'GRUB_CMDLINE_LINUX_DEFAULT="${GRUB_CMDLINE_LINUX_DEFAULT:+'
+            "${GRUB_CMDLINE_LINUX_DEFAULT} }" + " ".join(tokens_for_mode()) + '"',
+            "unset _aisio_strip",
+            "",
+        ]
+    )
+
+
+if dropin_dir.is_dir():
+    dropin.write_text(dropin_text())
+else:
+    grub.write_text(updated)

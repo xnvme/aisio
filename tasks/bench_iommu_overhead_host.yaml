@@ -13,8 +13,8 @@ doc: |
     2. boot with IOMMU enabled and collect vfio-pci results
     3. combine both result sets and generate an HTML report
 
-  It modifies `/etc/default/grub` on the target, reboots the machine twice, and
-  waits for the CIJOE target to return after each reboot.
+  It sets the IOMMU mode in the target's grub defaults, reboots the machine
+  twice, and waits for the CIJOE target to return after each reboot.
 
   Both runners cover the condition. xnvmeperf reports one row summed over the
   devices it was given, fio reports one row per device, and latency and tail
@@ -67,6 +67,7 @@ doc: |
   fails or the workflow is aborted in an unwanted boot state, restore with:
 
     cp /etc/default/grub.aisio-iommu-overhead.bak /etc/default/grub \
+      && rm -f /etc/default/grub.d/zz-aisio-iommu.cfg \
       && update-grub  # or: grub2-mkconfig -o /boot/grub2/grub.cfg
 
   and reboot.
