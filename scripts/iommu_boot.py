@@ -6,8 +6,10 @@
 Configure and verify IOMMU boot mode
 ====================================
 
-This script edits `/etc/default/grub` on the CIJOE target, regenerates the
-boot loader config, and verifies the active boot mode after reboot.
+Sets the IOMMU mode of the next boot on the CIJOE target, regenerates the boot
+loader config, and verifies the active boot mode after reboot. The mode goes
+into `/etc/default/grub.d/zz-aisio-iommu.cfg` when the target has
+`/etc/default/grub.d`, and into `/etc/default/grub` otherwise.
 """
 
 import errno
@@ -27,6 +29,8 @@ from iommu_common import (
 
 GRUB_UPDATE_REMOTE = "/tmp/aisio-iommu-grub-update.py"
 GRUB_UPDATE_RESOURCE = "iommu_grub_update"
+# Where auxiliary/iommu_grub_update.py sets the mode on a host with grub.d
+GRUB_DROPIN = "/etc/default/grub.d/zz-aisio-iommu.cfg"
 
 
 def add_args(parser: ArgumentParser):
@@ -64,6 +68,18 @@ def read_target_file(cijoe, path):
     return 0, state.output()
 
 
+def save_grub_dropin(cijoe, path):
+    """Save the AiSIO grub.d file to path, if the target has one."""
+    if cijoe.run(f"test -f {quote_shell_arg(GRUB_DROPIN)}")[0]:
+        return 0
+    err, text = read_target_file(cijoe, GRUB_DROPIN)
+    if err:
+        log.error(f"Failed reading {GRUB_DROPIN}: {err}")
+        return err
+    path.write_text(text)
+    return 0
+
+
 def detect_grub_update_command(cijoe):
     """Return the distro-appropriate command to regenerate grub config."""
     err, _ = cijoe.run("command -v update-grub")
@@ -99,6 +115,9 @@ def set_mode(args, cijoe, mode):
         return err
     if before is not None:
         (artifacts / f"grub-before-{mode}.txt").write_text(before)
+    err = save_grub_dropin(cijoe, artifacts / f"grub-dropin-before-{mode}.txt")
+    if err:
+        return err
 
     grub_update = detect_grub_update_command(cijoe)
     if grub_update is None:
@@ -129,7 +148,7 @@ def set_mode(args, cijoe, mode):
     if after is not None:
         (artifacts / f"grub-after-{mode}.txt").write_text(after)
 
-    return 0
+    return save_grub_dropin(cijoe, artifacts / f"grub-dropin-after-{mode}.txt")
 
 
 def verify_mode(args, cijoe, mode):
@@ -165,12 +184,12 @@ def verify_mode(args, cijoe, mode):
         )
         return errno.EINVAL
 
-    # The grub rewrite only edits GRUB_CMDLINE_LINUX_DEFAULT. vfio devices still
-    # translate under iommu=pt, so this is worth a note but not a refusal.
+    # vfio devices still translate under iommu=pt, so this is worth a note but
+    # not a refusal.
     if mode == "on" and "iommu=pt" in cmdline.split():
         log.warning(
-            "/proc/cmdline has iommu=pt, likely from GRUB_CMDLINE_LINUX; devices "
-            "on the kernel DMA API bypass the IOMMU in this boot"
+            "/proc/cmdline has iommu=pt, so devices on the kernel DMA API bypass "
+            "the IOMMU in this boot"
         )
 
     return 0
