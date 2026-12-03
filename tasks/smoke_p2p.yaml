@@ -3,19 +3,21 @@
 # SPDX-License-Identifier: BSD-3-Clause
 
 doc: |
-  Smoke-test peer-to-peer I/O between NVMe and an AMD GPU
-  =======================================================
+  Smoke-test peer-to-peer I/O between NVMe and a GPU
+  ==================================================
 
   Drives short xnvmeperf runs on the NVMe controller at [smoke].pci_addr with
-  the data in the GPU's VRAM: with xNVMe's upcie-hip backend, the CPU submits
-  the commands from user space, as a client of homi, which holds the
-  controller, bound to [smoke].driver, through its systemd unit; and with
-  io_uring_dmabuf, through the kernel's io_uring and NVMe driver. Either way
-  the controller moves the data straight to and from VRAM. It WRITES random
-  blocks to the namespace of that controller.
-  Fails when no I/O completes or any I/O fails. Needs an AMD GPU whose
-  peer-to-peer DMA the controller can reach, such as the one of systems-devenv's
-  compute-node-emulated rig, and xNVMe built with HIP by 'setup_aisio.yaml':
+  the data in the GPU's VRAM: with [smoke].gpu_be, the xNVMe backend of the
+  GPU, the CPU submits the commands from user space, as a client of homi, which
+  holds the controller, bound to [smoke].driver, through its systemd unit; and
+  with io_uring_dmabuf, through the kernel's io_uring and NVMe driver. Either
+  way the controller moves the data straight to and from VRAM. It WRITES
+  random blocks to the namespace of that controller.
+  Fails when no I/O completes or any I/O fails, and when [smoke].gpu_check
+  finds no GPU. Needs a GPU whose peer-to-peer DMA the controller can reach,
+  and xNVMe built for it by 'setup_aisio.yaml', such as the emulated AMD GPU
+  of systems-devenv's compute-node-emulated rig, which configs/smoke.toml
+  defaults to:
 
     cijoe --monitor \
       -c configs/smoke.toml \
@@ -35,7 +37,7 @@ steps:
       umount {{ config.smoke.mountpoint }} 2>/dev/null || true
       systemctl stop xal-server xnvme-qublk@{{ config.smoke.ublk_id }} xnvme-homi@{{ config.smoke.homi_id }}
       if [ -e /dev/ublkc{{ config.smoke.ublk_id }} ]; then qublk del --dev-id {{ config.smoke.ublk_id }}; fi
-      test -e /dev/kfd && ls /dev/dri | grep -q renderD
+      {{ config.smoke.gpu_check }}
       modprobe {{ config.smoke.driver }}
       mountpoint -q /dev/hugepages || mount -t hugetlbfs nodev /dev/hugepages
       sync; echo 3 > /proc/sys/vm/drop_caches; echo 1 > /proc/sys/vm/compact_memory
@@ -57,7 +59,7 @@ steps:
   - name: xnvmeperf_vram_read
     uses: xnvmeperf
     with: &xnvmeperf
-      backend: upcie-hip
+      backend: "{{ config.smoke.gpu_be }}"
       devices: ["{{ config.smoke.pci_addr }}"]
       runtime: 3
       iosize: 4096
