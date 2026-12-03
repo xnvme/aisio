@@ -1,0 +1,147 @@
+# SPDX-FileCopyrightText: Samsung Electronics Co., Ltd
+#
+# SPDX-License-Identifier: BSD-3-Clause
+
+doc: |
+  Bounce buffer overhead: raw drives with xnvmeperf
+  =================================================
+
+  Random reads into GPU memory with xnvmeperf, through a bounce buffer in host
+  memory, with CPU-initiated P2P I/O and with GPU-initiated I/O, at every I/O
+  size in [bounce_overhead].iosizes. Each path runs on the one drive
+  [bounce_overhead].device_one and on all of [[devices]]. The bounce path also
+  runs at 1 to 16 CPU threads, and 'htod' measures its host-to-device copies
+  alone. scripts/bounce_overhead.py describes the paths.
+
+  The drives are only read and must be formatted beforehand, every namespace
+  to its 512 B LBA format. Run this before 'setup_dataset.yaml' puts the
+  datasets on [bounce_overhead].device_one:
+
+    cijoe --monitor \
+      -c configs/transport.toml \
+      -c configs/aisio.toml \
+      -c configs/devices_16.toml \
+      -c configs/bounce_overhead_dellr760.toml \
+      tasks/bench_bounce_overhead_xnvmeperf.yaml
+
+  The runs are recorded in 'results_dir' below, on the initiator, and a step
+  that stopped part way resumes when run again. Remove the directory before
+  measuring with other parameters or hardware. 'collect' summarizes all runs in
+  it, including those of 'bench_bounce_overhead_filperf.yaml', in
+  artifacts/bounce-overhead.json.
+
+steps:
+  - name: stack_check
+    uses: stack_check
+
+  - name: system
+    run: |
+      iommu show
+      xnvme env library
+      nvidia-smi -L
+      for f in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do echo performance > $f; done
+      for c in $(echo {{ config.bounce_overhead.cpulist }} | tr , ' '); do grep -H . /sys/devices/system/cpu/cpu$c/cpufreq/scaling_governor || exit 1; done
+
+  # Nothing may hold the drives while they are bound, nor the GPU while its
+  # IOMMU domain changes
+  - name: daemons_stop
+    run: |
+      systemctl stop 'xnvme-homi@*' 'xnvme-qublk@*' xal-server
+
+  - name: drive_guard
+    uses: drive_guard
+    with:
+      devices: ["{{ config.devices | map(attribute='pci_addr') | join(' ') }}"]
+
+  - name: bind
+    run: |
+      modprobe vfio-pci
+      for device in {{ config.devices | map(attribute="pci_addr") | join(" ") }}; do devbind --device $device --bind vfio-pci || exit 1; done
+      lspci -Dk -d ::0108
+
+  # GPU-initiated I/O to the drives of node 1 needs it; see
+  # scripts/gpu_identity_domain.py
+  - name: gpu_identity
+    uses: gpu_identity_domain
+    with:
+      gpu_bdf: "{{ config.bounce_overhead.gpu_bdf }}"
+
+  - name: homi_start
+    run: |
+      sync; echo 3 > /proc/sys/vm/drop_caches; echo 1 > /proc/sys/vm/compact_memory
+      hugepages setup --count {{ config.bounce_overhead.hugepages }}
+      n=$(cat /proc/sys/vm/nr_hugepages); [ "$n" -ge {{ config.bounce_overhead.hugepages }} ] || { echo "only $n of {{ config.bounce_overhead.hugepages }} hugepages could be reserved"; exit 1; }
+      mkdir -p {{ config.aisio.xnvme_confdir }}
+      printf '%s\n' 'HOMI_DEVICES={{ config.devices | map(attribute="pci_addr") | join(" ") }}' 'HOMI_OPTS=--be upcie' > {{ config.aisio.xnvme_confdir }}/homi-{{ config.bounce_overhead.homi_id }}.conf
+      systemctl reset-failed xnvme-homi@{{ config.bounce_overhead.homi_id }} || true
+      systemctl start xnvme-homi@{{ config.bounce_overhead.homi_id }}
+      systemctl status --no-pager xnvme-homi@{{ config.bounce_overhead.homi_id }}
+
+  - name: htod
+    uses: bounce_overhead
+    with:
+      tool: htod-roofline
+      results_dir: &results-dir "{{ local.env.HOME }}/bounce-overhead-results"
+      iosizes: ["{{ config.bounce_overhead.iosizes | join(' ') }}"]
+
+  - name: one_bounce
+    uses: bounce_overhead
+    with: &one
+      tool: xnvmeperf
+      path: bounce
+      label: 1dev
+      results_dir: *results-dir
+      devices: ["{{ config.bounce_overhead.device_one }}"]
+      cpulists: ["{{ config.bounce_overhead.cpulist_one }}"]
+      iosizes: ["{{ config.bounce_overhead.iosizes | join(' ') }}"]
+      homi_id: "{{ config.bounce_overhead.homi_id }}"
+
+  - name: one_p2p
+    uses: bounce_overhead
+    with:
+      <<: *one
+      path: p2p
+
+  - name: one_gpu
+    uses: bounce_overhead
+    with:
+      <<: *one
+      path: gpu
+
+  - name: all_bounce
+    uses: bounce_overhead
+    with: &all
+      <<: *one
+      label: 16dev
+      devices: ["{{ config.devices | map(attribute='pci_addr') | join(' ') }}"]
+      cpulists: ["{{ config.bounce_overhead.cpulist }}"]
+
+  - name: all_p2p
+    uses: bounce_overhead
+    with:
+      <<: *all
+      path: p2p
+
+  - name: all_gpu
+    uses: bounce_overhead
+    with:
+      <<: *all
+      path: gpu
+
+  - name: bounce_scaling
+    uses: bounce_overhead
+    with:
+      <<: *all
+      label: 16dev-scaling
+      cpulists: ["{{ config.bounce_overhead.cpulists_scaling | join(' ') }}"]
+      iosizes: ["{{ config.bounce_overhead.iosizes_scaling | join(' ') }}"]
+
+  - name: homi_stop
+    run: |
+      systemctl stop xnvme-homi@{{ config.bounce_overhead.homi_id }}
+      r=$(systemctl show -p Result --value xnvme-homi@{{ config.bounce_overhead.homi_id }}); echo "Result=$r"; [ "$r" = success ]
+
+  - name: collect
+    uses: bounce_overhead_collect
+    with:
+      results_dir: *results-dir
