@@ -946,3 +946,153 @@ def iommu_overhead_latency(artifacts, output):
         IOMMU_FOOTNOTE,
     )
     _iommu_save(fig, out_file, top=0.83)
+
+
+# The paths of bounce_overhead. Each has its own marker and line style, so the
+# lines can be told apart without color.
+BOUNCE_PATHS = {
+    "bounce": {
+        "label": "CPU-initiated, bounce buffer",
+        "color": "#ba381a",
+        "marker": "v",
+        "linestyle": "-",
+    },
+    "p2p": {
+        "label": "CPU-initiated P2P",
+        "color": "#2171b5",
+        "marker": "s",
+        "linestyle": "-",
+    },
+    "gpu": {
+        "label": "GPU-initiated",
+        "color": "#7b3294",
+        "marker": "D",
+        "linestyle": (0, (1, 1)),
+    },
+}
+BOUNCE_DATASETS = {
+    "imagenetish": "imagenetish (75-150 KB files)",
+    "tiktokish": "tiktokish (7-8 MiB files)",
+    "filesize8gib": "filesize8gib (8 GiB files)",
+}
+
+
+def _bounce_results(artifacts):
+    with open(Path(artifacts) / "bounce-overhead.json") as file:
+        return json.load(file)
+
+
+def _gbs(entry):
+    """GB/s of a result, which reports MiB/s."""
+    return entry["mibs"] * 2**20 / 1e9
+
+
+def _runtime(entry):
+    """The --runtime of an xnvmeperf result's command."""
+    return int(re.search(r"--runtime (\d+)", entry["cmd"]).group(1))
+
+
+def _bounce_axes(ax, sizes):
+    x = np.arange(len(sizes))
+    ax.set_xticks(x)
+    ax.set_xticklabels([_fmt_bytes(size) for size in sizes], fontsize=8)
+    ax.set_xlim(x[0] - 0.3, x[-1] + 0.3)
+    ax.yaxis.grid(True, color="#e0e0e0", linewidth=0.5, zorder=0)
+    ax.set_axisbelow(True)
+    ax.tick_params(axis="y", labelsize=9)
+    return x
+
+
+def _bounce_line(ax, x, values, path):
+    style = BOUNCE_PATHS[path]
+    ax.plot(
+        x,
+        values,
+        color=style["color"],
+        marker=style["marker"],
+        linestyle=style["linestyle"],
+        linewidth=2,
+        markersize=5,
+        label=style["label"],
+        zorder=3,
+    )
+
+
+def bounce_overhead_xnvmeperf(artifacts, output):
+    """Bandwidth into GPU memory by I/O size, from one drive."""
+    runs = _bounce_results(artifacts)["xnvmeperf"]
+    sizes = sorted({r["iosize"] for r in runs})
+    repetitions = runs[0]["repetitions"]
+    runtime = _runtime(runs[0])
+    qdepth = runs[0]["qdepth"]
+    top = max(_gbs(r) for r in runs) * 1.12
+    out_file = Path(output) / "bounce-overhead-xnvmeperf.png"
+
+    fig, ax = plt.subplots(figsize=(6, 4.4))
+    x = _bounce_axes(ax, sizes)
+    for path in BOUNCE_PATHS:
+        by_size = {r["iosize"]: r for r in runs if r["path"] == path}
+        _bounce_line(ax, x, [_gbs(by_size[size]) for size in sizes], path)
+    ax.set_ylim(0, top)
+    ax.set_xlabel("I/O size", fontsize=10)
+    ax.set_ylabel("Bandwidth into GPU memory (GB/s)", fontsize=10)
+    handles, labels = ax.get_legend_handles_labels()
+    fig.legend(
+        handles,
+        labels,
+        loc="lower center",
+        ncol=3,
+        fontsize=8,
+        frameon=False,
+        bbox_to_anchor=(0.5, 0.04),
+    )
+
+    _iommu_header(
+        fig,
+        "Random-read bandwidth into GPU memory using `xnvmeperf`",
+        "One PCIe Gen5 NVMe drive and an H100 PCIe",
+        f"Mean of {repetitions} runs of {runtime} s per point, queue depth {qdepth}",
+    )
+    _iommu_save(fig, out_file, top=0.82, bottom=0.27)
+
+
+def bounce_overhead_filperf(artifacts, output):
+    """Dataset loading bandwidth by I/O size, one panel per dataset."""
+    runs = _bounce_results(artifacts)["filperf"]
+    sizes = sorted({r["iosize"] for r in runs})
+    repetitions = runs[0]["repetitions"]
+    top = max(_gbs(r) for r in runs) * 1.12
+    out_file = Path(output) / "bounce-overhead-filperf.png"
+
+    fig, axes = plt.subplots(1, 3, figsize=(11, 4.4), sharey=True)
+    for ax, (dataset, title) in zip(axes, BOUNCE_DATASETS.items()):
+        x = _bounce_axes(ax, sizes)
+        for path in BOUNCE_PATHS:
+            by_size = {
+                r["iosize"]: r
+                for r in runs
+                if r["dataset"] == dataset and r["path"] == path
+            }
+            _bounce_line(ax, x, [_gbs(by_size[size]) for size in sizes], path)
+        ax.set_ylim(0, top)
+        ax.set_title(title, fontsize=10)
+        ax.set_xlabel("filperf I/O size", fontsize=10)
+    axes[0].set_ylabel("Dataset loading bandwidth (GB/s)", fontsize=10)
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.legend(
+        handles,
+        labels,
+        loc="lower center",
+        ncol=3,
+        fontsize=8,
+        frameon=False,
+        bbox_to_anchor=(0.5, 0.04),
+    )
+
+    _iommu_header(
+        fig,
+        "Loading a dataset into GPU memory using `filperf` with AiSIO",
+        "One PCIe Gen5 NVMe drive and an H100 PCIe",
+        f"Mean of {repetitions} runs per point",
+    )
+    _iommu_save(fig, out_file, top=0.82, bottom=0.27)
