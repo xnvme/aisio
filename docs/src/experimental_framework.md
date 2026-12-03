@@ -164,6 +164,47 @@ Results are rendered as an interactive HTML page at
 ``cijoe-output/artifacts/benchmark-results.html``, which allows results
 from different parameterizations to be compared.
 
+#### Motivation: Bounce Buffer Overhead (``bench_bounce_overhead_xnvmeperf.yaml``, ``bench_bounce_overhead_filperf.yaml``)
+
+Compares the conventional way of getting NVMe data into GPU memory, reading it
+into host memory and copying it across, with CPU-initiated P2P I/O and
+GPU-initiated I/O. The first workflow reads the raw drives with **xnvmeperf**,
+the second loads the three datasets with **filperf**. The drives must be
+formatted before the first, and ``setup_dataset.yaml`` and
+``configure_daemons.yaml`` run between the two, since the dataset goes on one
+of the drives the first reads. Both record their runs in one results directory
+and summarize all of them. Remove that directory before measuring with other
+parameters or hardware. The benchmark parameters live in
+``configs/bounce_overhead_dellr760.toml``. Described in detail in
+{ref}`sec-experiments-bounce-overhead`.
+
+```
+cijoe --monitor \
+    -c configs/transport.toml \
+    -c configs/aisio.toml \
+    -c configs/devices_16.toml \
+    -c configs/bounce_overhead_dellr760.toml \
+    tasks/bench_bounce_overhead_xnvmeperf.yaml
+
+cijoe --monitor \
+    -c configs/transport.toml \
+    -c configs/datasets.toml \
+    tasks/setup_dataset.yaml
+
+cijoe --monitor \
+    -c configs/transport.toml \
+    -c configs/aisio.toml \
+    -c configs/datasets.toml \
+    tasks/configure_daemons.yaml
+
+cijoe --monitor \
+    -c configs/transport.toml \
+    -c configs/aisio.toml \
+    -c configs/datasets.toml \
+    -c configs/bounce_overhead_dellr760.toml \
+    tasks/bench_bounce_overhead_filperf.yaml
+```
+
 #### CPU-initiated I/O (``bench_io.yaml``)
 
 Characterizes the maximum IOPS achievable through CPU-driven I/O using
