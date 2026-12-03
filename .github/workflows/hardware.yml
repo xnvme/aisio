@@ -1,0 +1,225 @@
+# SPDX-FileCopyrightText: Samsung Electronics Co., Ltd
+#
+# SPDX-License-Identifier: BSD-3-Clause
+
+name: hardware
+
+# AiSIO on real hardware: an NVIDIA GPU and an NVMe drive, passed through to a
+# fresh Ubuntu 26.04 guest, set up by README.md Steps 2 to 6, smoke-tested, and
+# benchmarked against the last passing run on main. It runs on the self-hosted
+# runner labelled 'aisio-hw', whose host binds both devices to vfio-pci. Every
+# push to main runs it, as does a manual run; a pull-request runs it once a
+# maintainer adds the 'gate:hardware' label, and on every push after.
+#
+# The runner runs whatever a pull-request's workflow says, as root on its host.
+# Read a fork's changes to .github/ and tasks/ before labelling it, and keep
+# approval required for runs from outside collaborators.
+#
+# A step more than 25% below the baseline fails the run. To accept a change in
+# performance, run this workflow by hand on main with 'rebaseline' ticked.
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'docs/**'
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+    paths-ignore:
+      - 'docs/**'
+  workflow_dispatch:
+    inputs:
+      rebaseline:
+        description: 'Skip the comparison, so that this run, on main, becomes the baseline'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  # To find the baseline among this workflow's runs and download it
+  actions: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  passthru:
+    # A label other than the gate starts no run
+    if: >-
+      github.event_name != 'pull_request' ||
+      (contains(github.event.pull_request.labels.*.name, 'gate:hardware') &&
+      (github.event.action != 'labeled' || github.event.label.name == 'gate:hardware'))
+    runs-on: [self-hosted, linux, x64, aisio-hw]
+    timeout-minutes: 120
+
+    # Here rather than on the workflow, so that a run the 'if' skips cancels none
+    concurrency:
+      group: hardware-${{ github.ref }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+    # QEMU pins all of the guest's memory for the passed-through devices. The
+    # guest image is cached on the host across runs
+    container:
+      image: ghcr.io/refenv/nosi/ubuntu-2604-docker@sha256:27146decdc033c31726df0af6f505203a7b4d8aefbd97b9a4b828f39dda6c7a6
+      options: --privileged --ulimit memlock=-1 -v /home/ghr/state/system_imaging:/github/home/system_imaging
+
+    env:
+      GUEST: -c configs/qemu_guest.toml -c configs/passthru_guest.toml
+
+    steps:
+      # The steps run as root, and leave files the runner cannot remove
+      - name: Clear the workspace
+        run: find . -mindepth 1 -delete
+
+      - name: Grab source
+        uses: actions/checkout@v7.0.0
+
+      # The image's cijoe moves with the image; the configs need 0.9.69 or later
+      - name: Pin cijoe
+        run: |
+          cijoe_python="$(dirname "$(readlink -f "$(command -v cijoe)")")/python"
+          "$cijoe_python" -m ensurepip --upgrade >/dev/null
+          "$cijoe_python" -m pip install --quiet cijoe==0.9.70
+          echo "CIJOE_PYTHON=$cijoe_python" >> $GITHUB_ENV
+
+      - name: guest_start.yaml
+        run: |
+          cijoe --monitor $GUEST \
+            -o cijoe-output/guest_start \
+            tasks/guest_start.yaml
+
+      - name: setup_ubuntu.yaml
+        run: |
+          cijoe --monitor $GUEST \
+            -o cijoe-output/setup_ubuntu \
+            tasks/setup_ubuntu.yaml
+
+      - name: setup_upcie_modules.yaml
+        run: |
+          cijoe --monitor -c configs/aisio.toml $GUEST \
+            -o cijoe-output/setup_upcie_modules \
+            tasks/setup_upcie_modules.yaml
+
+      - name: setup_nvstack.yaml
+        run: |
+          cijoe --monitor $GUEST \
+            -o cijoe-output/setup_nvstack \
+            tasks/setup_nvstack.yaml
+
+      - name: setup_aisio.yaml
+        run: |
+          cijoe --monitor -c configs/aisio.toml $GUEST \
+            -o cijoe-output/setup_aisio \
+            tasks/setup_aisio.yaml
+
+      # Less io_uring_dmabuf, as Ubuntu 26.04's kernel has no io_uring dma-buf
+      - name: smoke_p2p.yaml
+        run: |
+          cijoe --monitor -c configs/smoke.toml $GUEST \
+            -o cijoe-output/smoke_p2p \
+            tasks/smoke_p2p.yaml \
+            $("$CIJOE_PYTHON" .github/scripts/cijoe_steps.py tasks/smoke_p2p.yaml --skip io_uring_dmabuf)
+
+      - name: smoke_daemons.yaml
+        run: |
+          cijoe --monitor -c configs/smoke.toml $GUEST \
+            -o cijoe-output/smoke_daemons \
+            tasks/smoke_daemons.yaml
+
+      # Its trim alone, so that the benchmark reads a drive with no block
+      # written, as bench_io_modes.yaml expects
+      - name: bench_fio_compare.yaml
+        run: |
+          cijoe --monitor -c configs/io_modes_passthru.toml $GUEST \
+            -o cijoe-output/bench_fio_compare \
+            tasks/bench_fio_compare.yaml \
+            validate_device_config prepare_upcie trim_before_read_upcie
+
+      # The modes on one drive, so cpu_initiated_gpu_node repeats
+      # cpu_initiated_all, and less the frequency steps, as the guest cannot
+      # set it
+      - name: bench_io_modes.yaml
+        run: |
+          cijoe --monitor -c configs/aisio.toml -c configs/io_modes_passthru.toml $GUEST \
+            -o cijoe-output/bench_io_modes \
+            tasks/bench_io_modes.yaml \
+            stack_check system drive_guard bind homi_start cpu_initiated_all \
+            p2p p2p_cq_mirror gpu_initiated homi_stop
+
+      - name: Summarize the benchmark
+        run: |
+          mkdir -p bench
+          "$CIJOE_PYTHON" .github/scripts/bench_compare.py summary \
+            cijoe-output/bench_io_modes -o bench/bench.json
+
+      - name: Upload the benchmark
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: hardware-bench
+          path: bench/bench.json
+          if-no-files-found: error
+
+      # The newest passing run on main, pushed or run by hand
+      - name: Find the baseline
+        id: baseline
+        if: ${{ !inputs.rebaseline }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/workflows/hardware.yml/runs?branch=main&status=success&per_page=50" \
+            | "$CIJOE_PYTHON" -c '
+          import json, os, sys
+          runs = json.load(sys.stdin)["workflow_runs"]
+          for run in runs:
+              if run["event"] in ("push", "workflow_dispatch") and run["head_repository"]["full_name"] == os.environ["GITHUB_REPOSITORY"]:
+                  print("run_id=%d" % run["id"])
+                  print("sha=%s" % run["head_sha"])
+                  break
+          ' | tee -a "$GITHUB_OUTPUT"
+
+      - name: Download the baseline
+        if: steps.baseline.outputs.run_id
+        uses: actions/download-artifact@v7.0.0
+        with:
+          name: hardware-bench
+          path: baseline
+          run-id: ${{ steps.baseline.outputs.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Compare with the baseline
+        if: steps.baseline.outputs.run_id
+        run: |
+          {
+            echo "### bench_io_modes against main at ${{ steps.baseline.outputs.sha }}"
+            echo
+            "$CIJOE_PYTHON" .github/scripts/bench_compare.py compare \
+              bench/bench.json baseline/bench.json --max-drop 0.25
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Daemon logs
+        if: failure()
+        run: |
+          cijoe -c configs/smoke.toml $GUEST \
+            -o cijoe-output/smoke_daemons_logs \
+            tasks/smoke_daemons.yaml logs || true
+
+      - name: Guest serial console
+        if: failure()
+        run: |
+          tail -c 20000 "$HOME/guests/ubuntu-2604-amd64/serial.output" 2>/dev/null \
+            || echo "no guest serial output"
+
+      # Frees the GPU and the drive for the next run
+      - name: Stop the guest
+        if: always()
+        run: |
+          cijoe $GUEST -o cijoe-output/guest_stop tasks/guest_start.yaml guest_kill || true
+
+      - name: Upload cijoe output
+        if: always()
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: hardware-cijoe-output
+          path: cijoe-output/
+          if-no-files-found: warn

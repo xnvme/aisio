@@ -1,0 +1,33 @@
+# SPDX-FileCopyrightText: Samsung Electronics Co., Ltd
+#
+# SPDX-License-Identifier: BSD-3-Clause
+
+# 'tasks/bench_io_modes.yaml' in the self-hosted runner's guest,
+# 'configs/passthru_guest.toml', on its passed-through Samsung PM9A1 and NVIDIA
+# RTX PRO 2000. The guest has no IOMMU, so the drive is bound to
+# uio_pci_generic, and no CPU frequency control, so the frequency steps are
+# left out; the host holds its CPUs at the performance governor. The figures
+# are a regression baseline for that machine only.
+[io_modes]
+devices = ["0000:02:00.0"]
+devices_gpu = ["0000:02:00.0"]
+iosize = 4096
+gpu_be = "upcie-cuda"
+gpu_info = "nvidia-smi -L"
+driver = "uio_pci_generic"
+cpulist = "2"
+cpulist_gpu = "2"
+gpu_id = 0
+homi_id = 1
+hugepages = 5120
+frequency_khz = 0
+frequency_restore_min_khz = 0
+frequency_restore_max_khz = 0
+
+# The same drive for the trim steps of 'tasks/bench_fio_compare.yaml', which
+# deallocate every block before the benchmark reads it
+[bench]
+hugepages = 512
+
+[[devices]]
+pci_addr = "0000:02:00.0"

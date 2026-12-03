@@ -1,0 +1,31 @@
+# SPDX-FileCopyrightText: Samsung Electronics Co., Ltd
+#
+# SPDX-License-Identifier: BSD-3-Clause
+
+# The guest of 'configs/qemu_guest.toml' on the self-hosted runner, with the
+# host's Samsung PM9A1 and NVIDIA RTX PRO 2000 passed through as well. Given
+# after 'configs/qemu_guest.toml', and started with 'tasks/guest_start.yaml'.
+# The host binds both devices to vfio-pci at boot.
+#
+# Each device sits behind a root port of its own, in slots after the one of the
+# emulated NVMe, so that stays the guest's 0000:01:00.0, the drive is
+# 0000:02:00.0 and the GPU 0000:03:00.0. The 64-bit PCI hole holds the GPU's
+# 16 GiB BAR1.
+
+[qemu.guests.ubuntu_2604_amd64]
+system_args.kwa = {cpu = "host,host-phys-bits=on", smp = 10, m = "24G", accel = "kvm"}
+system_args.raw = """\
+-M "type=q35" \
+-global q35-pcihost.pci-hole64-size=64G \
+-device pcie-root-port,id=rp_nvme,chassis=2,slot=2,addr=0x10 \
+-device vfio-pci,host=0000:01:00.0,bus=rp_nvme \
+-device pcie-root-port,id=rp_gpu,chassis=3,slot=3,addr=0x11 \
+-device vfio-pci,host=0000:2b:00.0,bus=rp_gpu,addr=0.0,multifunction=on \
+-device vfio-pci,host=0000:2b:00.1,bus=rp_gpu,addr=0.1 \
+"""
+
+# The passed-through drive, given after 'configs/smoke.toml'
+[smoke]
+pci_addr = "0000:02:00.0"
+gpu_be = "upcie-cuda"
+gpu_check = "nvidia-smi -L"
