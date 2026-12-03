@@ -125,6 +125,10 @@ def make_plots(build_dir: str) -> None:
 
     Path(build_dir).mkdir(parents=True, exist_ok=True)
 
+    with plots.artifacts_from_archive(artifacts / "bounce-overhead.tar.gz") as archive:
+        plots.bounce_overhead_xnvmeperf(archive, build_dir)
+        plots.bounce_overhead_filperf(archive, build_dir)
+
     with plots.artifacts_from_archive(artifacts / "tool-comparison.tar.gz") as archive:
         plots.barplot_tool(archive, build_dir)
 
