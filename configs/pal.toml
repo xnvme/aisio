@@ -21,13 +21,11 @@ commit = "c37cf2824740d833b21eb816e21f94836100291f"
 localversion = "-pal"
 
 # TEMPORARY: a proof-of-concept port of the NVIDIA open kernel modules to the
-# mapping types, with a PAL exporter. It is one commit on the release below,
-# applied to the target's own /usr/src/nvidia-<version>, so the target must
-# run that driver release.
+# mapping types, with a PAL exporter. It is auxiliary/nvidia_pal.patch, one
+# commit on the release below, applied to the target's own
+# /usr/src/nvidia-<version>, so the target must run that driver release.
 [pal.nvidia]
-version = "580.178.04"
-remote = "https://github.com/jaeyoon-choi/open-gpu-kernel-modules"
-commit = "d7ae70a0a98ff86e4b1c86bd3b79c17b39d77514"
+version = "620.70.10"
 
 # TEMPORARY: the PoC tools, pal_probe and pal_nvme, on a uPCIe branch that
 # also has the fix that builds dmabuf_import on the kernel above
