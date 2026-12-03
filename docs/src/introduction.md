@@ -52,6 +52,11 @@ separate copy transfers the data to GPU memory. Peer-to-peer (P2P) DMA (see {ref
 eliminates this intermediate copy by allowing the NVMe controller to transfer
 data directly to GPU memory over the PCIe fabric.
 
+This copy is costly. The {ref}`bounce buffer experiment
+<sec-experiments-bounce-overhead>` reads 4 KiB blocks from a PCIe Gen5 drive
+into GPU memory. Through host memory, the data arrives at about a tenth of the
+bandwidth of P2P DMA. AiSIO's direct paths exist to remove this copy.
+
 NVIDIA GPUDirect Storage (GDS) {cite}`nvidia-gds` was the first widely deployed
 system to achieve this, integrating P2P into the kernel I/O path through
 vendor-specific kernel modifications. GDS enables CPU-initiated NVMe commands
