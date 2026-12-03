@@ -13,6 +13,11 @@ homi_id = 1
 # Equal to homi_id, as the xnvme-qublk@<ublk_id> unit wants xnvme-homi@<ublk_id>
 ublk_id = 1
 xal_shm_name = "/xal_smoke"
+# The xNVMe backend of the GPU 'tasks/smoke_p2p.yaml' moves data to and from,
+# and the command that fails when that GPU is missing; for the emulated AMD GPU
+# of systems-devenv's compute-node-emulated rig
+gpu_be = "upcie-hip"
+gpu_check = "test -e /dev/kfd && ls /dev/dri | grep -q renderD"
 hugepages = 512
 # Where 'setup_aisio.yaml' builds it; meson does not install examples
 opends_example = "/root/aisio/opends/builddir/sync_read_example"
