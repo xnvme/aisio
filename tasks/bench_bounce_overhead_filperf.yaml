@@ -1,0 +1,124 @@
+# SPDX-FileCopyrightText: Samsung Electronics Co., Ltd
+#
+# SPDX-License-Identifier: BSD-3-Clause
+
+doc: |
+  Bounce buffer overhead: datasets with filperf
+  =============================================
+
+  FIL loads the three datasets into GPU memory through AiSIO, from the drive of
+  [filesystems.dset], at each I/O size in [bounce_overhead].fil_iosizes. It
+  uses three paths. They are a bounce buffer in host memory (aisio-cpu
+  --copy-to-gpu), CPU-initiated P2P I/O (aisio-p2p) and GPU-initiated I/O
+  (aisio-gpu).
+
+  The task starts homi, qublk and the mount as [aisio] names them, and stops
+  them at the end. Run 'bench_bounce_overhead_xnvmeperf.yaml',
+  'setup_dataset.yaml' and 'configure_daemons.yaml' first:
+
+    cijoe --monitor \
+      -c configs/transport.toml \
+      -c configs/aisio.toml \
+      -c configs/datasets.toml \
+      -c configs/bounce_overhead_dellr760.toml \
+      tasks/bench_bounce_overhead_filperf.yaml
+
+  The runs are recorded in 'results_dir' below, next to the xnvmeperf runs.
+  'collect' summarizes both in artifacts/bounce-overhead.json. If a step fails,
+  the daemons keep running, and 'configure_daemons.yaml' stops them.
+
+steps:
+  - name: stack_check
+    uses: stack_check
+
+  - name: system
+    run: |
+      iommu show
+      nvidia-smi -L
+      for f in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do echo performance > $f; done
+      cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor
+
+  - name: daemons_start
+    run: |
+      systemctl start xnvme-homi@{{ config.aisio.homi_id }}
+      systemctl start xnvme-qublk@{{ config.aisio.ublk_id }}
+      mount -o noatime /dev/ublkb{{ config.aisio.ublk_id }} {{ config.filesystems.dset.mountpoint }}
+      df -h {{ config.filesystems.dset.mountpoint }}
+
+  - name: imagenetish_bounce
+    uses: bounce_overhead
+    with: &imagenetish
+      tool: filperf
+      path: bounce
+      dataset: imagenetish
+      batch_size: 1024
+      batches: 1000
+      results_dir: &results-dir "{{ local.env.HOME }}/bounce-overhead-results"
+      iosizes: ["{{ config.bounce_overhead.fil_iosizes | join(' ') }}"]
+      numa_node: "{{ config.bounce_overhead.fil_numa_node }}"
+      qdepth: "{{ config.bounce_overhead.qdepth }}"
+      nqueues: "{{ config.bounce_overhead.nqueues }}"
+      homi_id: "{{ config.aisio.homi_id }}"
+
+  - name: imagenetish_p2p
+    uses: bounce_overhead
+    with:
+      <<: *imagenetish
+      path: p2p
+
+  - name: imagenetish_gpu
+    uses: bounce_overhead
+    with:
+      <<: *imagenetish
+      path: gpu
+
+  - name: tiktokish_bounce
+    uses: bounce_overhead
+    with: &tiktokish
+      <<: *imagenetish
+      dataset: tiktokish
+      batch_size: 32
+      batches: 300
+
+  - name: tiktokish_p2p
+    uses: bounce_overhead
+    with:
+      <<: *tiktokish
+      path: p2p
+
+  - name: tiktokish_gpu
+    uses: bounce_overhead
+    with:
+      <<: *tiktokish
+      path: gpu
+
+  - name: filesize8gib_bounce
+    uses: bounce_overhead
+    with: &filesize8gib
+      <<: *imagenetish
+      dataset: filesize8gib
+      batch_size: 1
+      batches: 20
+
+  - name: filesize8gib_p2p
+    uses: bounce_overhead
+    with:
+      <<: *filesize8gib
+      path: p2p
+
+  - name: filesize8gib_gpu
+    uses: bounce_overhead
+    with:
+      <<: *filesize8gib
+      path: gpu
+
+  - name: daemons_stop
+    run: |
+      umount {{ config.filesystems.dset.mountpoint }}
+      systemctl stop xnvme-qublk@{{ config.aisio.ublk_id }}
+      systemctl stop xnvme-homi@{{ config.aisio.homi_id }}
+
+  - name: collect
+    uses: bounce_overhead_collect
+    with:
+      results_dir: *results-dir

@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: Samsung Electronics Co., Ltd
+#
+# SPDX-License-Identifier: BSD-3-Clause
+
+# The bounce overhead tasks on a Dell R760. The H100 PCIe and the drive of
+# [filesystems.dset] are both on NUMA node 0.
+[bounce_overhead]
+# The homi of the xnvmeperf runs. filperf uses [aisio].homi_id.
+homi_id = 2
+# xnvmeperf's CPU, on the GPU's node. Not CPU 0, which handles the timer and
+# interrupts.
+cpulist = "2"
+iosizes = [4096, 8192, 16384, 32768, 65536, 131072, 262144]
+# Every path of both tools reads with one queue of this depth, so all have the
+# same I/O in flight
+qdepth = 512
+nqueues = 1
+
+# filperf runs on the GPU's node. It reads whole 4 KiB file system blocks, up
+# to the drive's maximum transfer size of 256 KiB.
+fil_numa_node = 0
+fil_iosizes = [4096, 16384, 65536, 131072, 262144]
