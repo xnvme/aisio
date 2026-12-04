@@ -1,0 +1,38 @@
+# SPDX-FileCopyrightText: Samsung Electronics Co., Ltd
+#
+# SPDX-License-Identifier: BSD-3-Clause
+
+# 'tasks/bench_bounce_overhead_xnvmeperf.yaml' and
+# 'tasks/bench_bounce_overhead_filperf.yaml' on a Dell R760 with an H100 PCIe
+# on NUMA node 0, with the drives of configs/devices_16.toml, node 0's first.
+# The CPU lists put node 0's cores first too, as xnvmeperf gives each thread a
+# contiguous slice of the device list in CPU order. CPU 0 is left out, as it
+# carries the machine's timer and interrupts.
+[bounce_overhead]
+gpu_bdf = "0000:0d:00.0"
+# The homi serving the drives of the xnvmeperf runs; filperf reads through
+# [aisio].homi_id
+homi_id = 2
+hugepages = 12288
+iosizes = [512, 1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144]
+cpulist = "2,4,5,7"
+# The single-drive runs use the drive filperf reads, on the GPU's node
+device_one = "0000:61:00.0"
+cpulist_one = "2"
+# The bounce path once per CPU count, 1 to 16 threads
+cpulists_scaling = [
+  "2",
+  "2,3",
+  "2,4,5,7",
+  "2,4,6,8,9,11,13,15",
+  "2,4,6,8,10,12,14,16,17,19,21,23,25,27,29,31",
+]
+iosizes_scaling = [4096, 131072]
+
+# filperf, pinned to the node of the GPU and the dataset drive. The aisio
+# backends read with an I/O size of whole 4 KiB file system blocks, up to the
+# drive's MDTS of 256 KiB.
+fil_numa_node = 0
+fil_iosizes = [4096, 16384, 65536, 131072, 262144]
+fil_gpu_qdepth = 512
+fil_gpu_nqueues = 4

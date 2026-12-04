@@ -1,0 +1,141 @@
+# SPDX-FileCopyrightText: Samsung Electronics Co., Ltd
+#
+# SPDX-License-Identifier: BSD-3-Clause
+
+doc: |
+  Bounce buffer overhead: datasets with filperf
+  =============================================
+
+  FIL loads the three datasets into GPU memory through AiSIO, from the one
+  drive of [filesystems.dset], at every I/O size in
+  [bounce_overhead].fil_iosizes: through a bounce buffer in host memory
+  (aisio-cpu --copy-to-gpu), with CPU-initiated P2P I/O (aisio-p2p) and with
+  GPU-initiated I/O (aisio-gpu).
+
+  The task starts homi, qublk, the mount and xal-server as [aisio] names them,
+  and stops them again at the end. It assumes 'setup_dataset.yaml' and
+  'configure_daemons.yaml' have run, after
+  'bench_bounce_overhead_xnvmeperf.yaml':
+
+    cijoe --monitor \
+      -c configs/transport.toml \
+      -c configs/aisio.toml \
+      -c configs/datasets.toml \
+      -c configs/bounce_overhead_dellr760.toml \
+      tasks/bench_bounce_overhead_filperf.yaml
+
+  The runs are recorded in 'results_dir' below, beside those of the xnvmeperf
+  task, and 'collect' summarizes both in artifacts/bounce-overhead.json. When a
+  step fails, the daemons are left running, and 'configure_daemons.yaml' stops
+  them.
+
+steps:
+  - name: stack_check
+    uses: stack_check
+
+  - name: system
+    run: |
+      iommu show
+      nvidia-smi -L
+      for f in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do echo performance > $f; done
+      cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor
+
+  # The same IOMMU domain as the xnvmeperf task
+  - name: gpu_identity
+    uses: gpu_identity_domain
+    with:
+      gpu_bdf: "{{ config.bounce_overhead.gpu_bdf }}"
+
+  # xal-server's unit reports started before it has indexed
+  - name: daemons_start
+    run: |
+      systemctl start xnvme-homi@{{ config.aisio.homi_id }}
+      systemctl start xnvme-qublk@{{ config.aisio.ublk_id }}
+      mount -o noatime /dev/ublkb{{ config.aisio.ublk_id }} {{ config.filesystems.dset.mountpoint }}
+      df -h {{ config.filesystems.dset.mountpoint }}
+      systemctl start xal-server
+      timeout 120 sh -c 'until journalctl --no-pager _SYSTEMD_INVOCATION_ID=$(systemctl show -p InvocationID --value xal-server) | grep -q "serving 1 device"; do sleep 1; done'
+
+  - name: imagenetish_bounce
+    uses: bounce_overhead
+    with: &imagenetish
+      tool: filperf
+      path: bounce
+      dataset: imagenetish
+      batch_size: 1024
+      batches: 1000
+      results_dir: &results-dir "{{ local.env.HOME }}/bounce-overhead-results"
+      iosizes: ["{{ config.bounce_overhead.fil_iosizes | join(' ') }}"]
+      numa_node: "{{ config.bounce_overhead.fil_numa_node }}"
+      homi_id: "{{ config.aisio.homi_id }}"
+      xal_shm: "{{ config.aisio.xal_shm_name }}"
+
+  - name: imagenetish_p2p
+    uses: bounce_overhead
+    with:
+      <<: *imagenetish
+      path: p2p
+
+  - name: imagenetish_gpu
+    uses: bounce_overhead
+    with:
+      <<: *imagenetish
+      path: gpu
+      qdepth: "{{ config.bounce_overhead.fil_gpu_qdepth }}"
+      nqueues: "{{ config.bounce_overhead.fil_gpu_nqueues }}"
+
+  - name: tiktokish_bounce
+    uses: bounce_overhead
+    with: &tiktokish
+      <<: *imagenetish
+      dataset: tiktokish
+      batch_size: 32
+      batches: 300
+
+  - name: tiktokish_p2p
+    uses: bounce_overhead
+    with:
+      <<: *tiktokish
+      path: p2p
+
+  - name: tiktokish_gpu
+    uses: bounce_overhead
+    with:
+      <<: *tiktokish
+      path: gpu
+      qdepth: "{{ config.bounce_overhead.fil_gpu_qdepth }}"
+      nqueues: "{{ config.bounce_overhead.fil_gpu_nqueues }}"
+
+  - name: filesize8gib_bounce
+    uses: bounce_overhead
+    with: &filesize8gib
+      <<: *imagenetish
+      dataset: filesize8gib
+      batch_size: 1
+      batches: 20
+
+  - name: filesize8gib_p2p
+    uses: bounce_overhead
+    with:
+      <<: *filesize8gib
+      path: p2p
+
+  - name: filesize8gib_gpu
+    uses: bounce_overhead
+    with:
+      <<: *filesize8gib
+      path: gpu
+      qdepth: "{{ config.bounce_overhead.fil_gpu_qdepth }}"
+      nqueues: "{{ config.bounce_overhead.fil_gpu_nqueues }}"
+
+  - name: daemons_stop
+    run: |
+      systemctl stop xal-server
+      umount {{ config.filesystems.dset.mountpoint }}
+      systemctl stop xnvme-qublk@{{ config.aisio.ublk_id }}
+      systemctl stop xnvme-homi@{{ config.aisio.homi_id }}
+
+  - name: collect
+    uses: bounce_overhead_collect
+    with:
+      results_dir: *results-dir
