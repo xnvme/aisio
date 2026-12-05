@@ -275,8 +275,8 @@ class MarkdownPDFWatcher(PatternMatchingEventHandler):
 
     def __init__(self, rebuild_fn):
         super().__init__(
-            patterns=["*.md"],  # ONLY react to .md files
-            ignore_patterns=["*/build/*"],
+            patterns=["*.md", "**/*.md"],  # ONLY react to .md files
+            ignore_patterns=["*/build/*", "**/build/*"],
             ignore_directories=False,
         )
         self.rebuild_fn = rebuild_fn
