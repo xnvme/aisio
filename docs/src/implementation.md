@@ -73,9 +73,9 @@ It is built from:
   across both CPU-initiated and GPU-initiated I/O paths.
 - The dma-buf importer released by uPCIe, which resolves the physical addresses
   of GPU device memory.
-- XAL, for file-to-block extent resolution. Its ``xal-server`` reads the
-  extents of the XFS file system mounted from the ublk device through the
-  FIEMAP ioctl, and publishes them in shared memory.
+- XAL, for file-to-block extent resolution. It maps the extents of a file on
+  the XFS file system mounted from the ublk device through the FIEMAP ioctl,
+  under a read lease on the file.
 - FIL, whose ``aisio-cpu``, ``aisio-p2p``, and ``aisio-gpu`` backends exercise
   CPU-initiated I/O into host memory, CPU-initiated P2P I/O, and GPU-initiated
   I/O.
@@ -215,14 +215,15 @@ applications can use the stack. Its API is file-based and modeled on NVIDIA's
 cuFile: an application registers a file descriptor and a GPU buffer, then reads
 and writes by file offset.
 
-When its driver opens, OpenDS attaches to HOMI, creates an I/O queue pair for
-each of its worker threads, and maps the extent index that ``xal-server``
-publishes in shared memory. A read looks up the file's extents in that index
-and submits NVMe commands through xNVMe's ``upcie-cuda`` backend, so the
-controller writes the data into GPU memory by P2P DMA, with no file system or
-kernel NVMe driver on the data path. This is CPU-initiated P2P I/O. Writes go
-through the file system, mounted from the ublk device on the same controller,
-so block allocation stays with the kernel.
+When its driver opens, OpenDS attaches to HOMI and creates an I/O queue pair
+for each of its worker threads. A registered file is held under a lease, and
+XAL maps its extents. A read takes the file's extents under that lease and
+submits NVMe commands through xNVMe's ``upcie-cuda`` backend, so the controller
+writes the data into GPU memory by P2P DMA, with no file system or kernel NVMe
+driver on the data path. This is CPU-initiated P2P I/O. A write inside the
+file's written extents goes from GPU memory to the drive by P2P DMA too. Other
+writes, such as appends, go through the file system, mounted from the ublk
+device on the same controller, so block allocation stays with the kernel.
 
 The aim of OpenDS is to keep file semantics on top of the stack, for reads and
 writes alike. It moves data by P2P where that gives the result the kernel

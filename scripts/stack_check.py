@@ -31,7 +31,7 @@ from argparse import ArgumentParser
 
 COMPONENTS = ["xnvme", "xal", "fil", "opends"]
 LIBRARIES = ["libxnvme.so.0", "libxal.so", "libopends_aisio.so", "libopends_ref.so"]
-PROGRAMS = ["xnvme", "xal-server", "filperf"]
+PROGRAMS = ["xnvme", "filperf"]
 # 'xnvme perf', 'xnvme homi' and 'xnvme qublk' run these
 XNVME_COMMANDS = ["xnvme-perf", "xnvme-homi", "xnvme-qublk"]
 

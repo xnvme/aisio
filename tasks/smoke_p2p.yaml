@@ -33,7 +33,7 @@ steps:
       for t in xnvme devbind hugepages; do command -v $t || { echo "missing: $t"; exit 1; }; done; for c in homi perf; do xnvme $c --help > /dev/null || { echo "missing: xnvme $c"; exit 1; }; done
       systemctl cat xnvme-homi@{{ config.smoke.homi_id }} > /dev/null
       umount {{ config.smoke.mountpoint }} 2>/dev/null || true
-      systemctl stop xal-server xnvme-qublk@{{ config.smoke.ublk_id }} xnvme-homi@{{ config.smoke.homi_id }}
+      systemctl stop xnvme-qublk@{{ config.smoke.ublk_id }} xnvme-homi@{{ config.smoke.homi_id }}
       if [ -e /dev/ublkc{{ config.smoke.ublk_id }} ]; then qublk del --dev-id {{ config.smoke.ublk_id }}; fi
       test -e /dev/kfd && ls /dev/dri | grep -q renderD
       modprobe {{ config.smoke.driver }}

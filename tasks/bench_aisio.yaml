@@ -10,12 +10,11 @@ doc: |
   - performing synthetic randread benchmarks for: upcie, upcie-cuda
   - reading 3 datasets: tiktokish, imagenetish, filesize8gib
 
-  The task starts homi on the controller, qublk serving the dataset volume,
-  mounted, and xal-server publishing its index, as [aisio] names them. xnvmeperf
-  and FIL's aisio backends then read through homi, and the task stops the
-  daemons again. This assumes you already ran 'setup_aisio.yaml',
-  'setup_dataset.yaml' and 'configure_daemons.yaml', and it does not format
-  anything:
+  The task starts homi on the controller and qublk serving the dataset volume,
+  mounted, as [aisio] names them. xnvmeperf and FIL's aisio backends then read
+  through homi, and the task stops the daemons again. This assumes you already
+  ran 'setup_aisio.yaml', 'setup_dataset.yaml' and 'configure_daemons.yaml',
+  and it does not format anything:
 
     cijoe --monitor \
       -c configs/transport.toml \
@@ -27,15 +26,12 @@ doc: |
   stops them.
 
 steps:
-  # xal-server's unit reports started before it has indexed
   - name: daemons_start
     run: |
       systemctl start xnvme-homi@{{ config.aisio.homi_id }}
       systemctl start xnvme-qublk@{{ config.aisio.ublk_id }}
       mount -o noatime /dev/ublkb{{ config.aisio.ublk_id }} {{ config.filesystems.dset.mountpoint }}
       df -h {{ config.filesystems.dset.mountpoint }}
-      systemctl start xal-server
-      timeout 60 sh -c 'until journalctl --no-pager _SYSTEMD_INVOCATION_ID=$(systemctl show -p InvocationID --value xal-server) | grep -q "serving 1 device"; do sleep 1; done'
 
   - name: cpu-initiated
     uses: xnvmeperf
@@ -79,7 +75,6 @@ steps:
       dataset: "tiktokish"
       device: "{{ config.filesystems.dset.pci_addr }}"
       homi_id: "{{ config.aisio.homi_id }}"
-      xal_shm: "{{ config.aisio.xal_shm_name }}"
       batch_size: 26
       batches: 1
       iosize: 4096
@@ -91,7 +86,6 @@ steps:
       dataset: "tiktokish"
       device: "{{ config.filesystems.dset.pci_addr }}"
       homi_id: "{{ config.aisio.homi_id }}"
-      xal_shm: "{{ config.aisio.xal_shm_name }}"
       batch_size: 26
       batches: 1
       iosize: 4096
@@ -104,7 +98,6 @@ steps:
       dataset: "tiktokish"
       device: "{{ config.filesystems.dset.pci_addr }}"
       homi_id: "{{ config.aisio.homi_id }}"
-      xal_shm: "{{ config.aisio.xal_shm_name }}"
       batch_size: 26
       batches: 1
       iosize: 4096
@@ -116,7 +109,6 @@ steps:
       dataset: "imagenetish"
       device: "{{ config.filesystems.dset.pci_addr }}"
       homi_id: "{{ config.aisio.homi_id }}"
-      xal_shm: "{{ config.aisio.xal_shm_name }}"
       batch_size: 1024
       batches: 300
       iosize: 4096
@@ -128,7 +120,6 @@ steps:
       dataset: "imagenetish"
       device: "{{ config.filesystems.dset.pci_addr }}"
       homi_id: "{{ config.aisio.homi_id }}"
-      xal_shm: "{{ config.aisio.xal_shm_name }}"
       batch_size: 1024
       batches: 300
       iosize: 4096
@@ -141,7 +132,6 @@ steps:
       dataset: "imagenetish"
       device: "{{ config.filesystems.dset.pci_addr }}"
       homi_id: "{{ config.aisio.homi_id }}"
-      xal_shm: "{{ config.aisio.xal_shm_name }}"
       batch_size: 1024
       batches: 300
       iosize: 4096
@@ -153,7 +143,6 @@ steps:
       dataset: "filesize8gib"
       device: "{{ config.filesystems.dset.pci_addr }}"
       homi_id: "{{ config.aisio.homi_id }}"
-      xal_shm: "{{ config.aisio.xal_shm_name }}"
       batch_size: 1
       batches: 10
       iosize: 4096
@@ -165,7 +154,6 @@ steps:
       dataset: "filesize8gib"
       device: "{{ config.filesystems.dset.pci_addr }}"
       homi_id: "{{ config.aisio.homi_id }}"
-      xal_shm: "{{ config.aisio.xal_shm_name }}"
       batch_size: 1
       batches: 10
       iosize: 4096
@@ -178,14 +166,12 @@ steps:
       dataset: "filesize8gib"
       device: "{{ config.filesystems.dset.pci_addr }}"
       homi_id: "{{ config.aisio.homi_id }}"
-      xal_shm: "{{ config.aisio.xal_shm_name }}"
       batch_size: 1
       batches: 10
       iosize: 4096
 
   - name: daemons_stop
     run: |
-      systemctl stop xal-server
       umount {{ config.filesystems.dset.mountpoint }}
       systemctl stop xnvme-qublk@{{ config.aisio.ublk_id }}
       systemctl stop xnvme-homi@{{ config.aisio.homi_id }}
