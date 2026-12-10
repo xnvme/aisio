@@ -6,17 +6,16 @@ doc: |
   Smoke-test the AiSIO daemons with CPU-initiated I/O
   ===================================================
 
-  Brings up homi, qublk and xal-server, through the systemd units they install,
-  on the NVMe controller at [smoke].pci_addr, drives short xnvmeperf and filperf
-  runs through them, then stops them, failing when a unit does not come up,
-  dies, or does not stop cleanly. homi holds the controller, bound to
-  [smoke].driver, and everything else reaches it through homi: xnvmeperf and
-  qublk attach to it, qublk serves /dev/ublkb<ublk_id>, which carries a
-  small XFS dataset, and xal-server publishes its index. Where there is an
-  NVIDIA GPU, OpenDS's sync_read_example then reads a dataset file into GPU
-  memory through them; nothing else here needs a GPU. This FORMATS the
-  namespace of that controller, and writes the units' configuration files.
-  Run it after 'setup_aisio.yaml':
+  Brings up homi and qublk, through the systemd units they install, on the NVMe
+  controller at [smoke].pci_addr, drives short xnvmeperf and filperf runs
+  through them, then stops them, failing when a unit does not come up, dies, or
+  does not stop cleanly. homi holds the controller, bound to [smoke].driver, and
+  everything else reaches it through homi: xnvmeperf and qublk attach to it, and
+  qublk serves /dev/ublkb<ublk_id>, which carries a small XFS dataset. Where
+  there is an NVIDIA GPU, OpenDS's sync_read_example then reads a dataset file
+  into GPU memory through them; nothing else here needs a GPU. This FORMATS the
+  namespace of that controller, and writes the units' configuration files. Run
+  it after 'setup_aisio.yaml':
 
     cijoe --monitor \
       -c configs/transport.toml \
@@ -34,12 +33,11 @@ doc: |
 steps:
   - name: prepare
     run: |
-      for t in xnvme filperf xal-server devbind hugepages mkfs.xfs journalctl; do command -v $t || { echo "missing: $t"; exit 1; }; done; for c in homi qublk perf; do xnvme $c --help > /dev/null || { echo "missing: xnvme $c"; exit 1; }; done
-      systemctl cat xnvme-homi@{{ config.smoke.homi_id }} xnvme-qublk@{{ config.smoke.ublk_id }} xal-server > /dev/null
+      for t in xnvme filperf devbind hugepages mkfs.xfs journalctl; do command -v $t || { echo "missing: $t"; exit 1; }; done; for c in homi qublk perf; do xnvme $c --help > /dev/null || { echo "missing: xnvme $c"; exit 1; }; done
+      systemctl cat xnvme-homi@{{ config.smoke.homi_id }} xnvme-qublk@{{ config.smoke.ublk_id }} > /dev/null
       umount {{ config.smoke.mountpoint }} 2>/dev/null || true
-      systemctl stop xal-server xnvme-qublk@{{ config.smoke.ublk_id }} xnvme-homi@{{ config.smoke.homi_id }}
+      systemctl stop xnvme-qublk@{{ config.smoke.ublk_id }} xnvme-homi@{{ config.smoke.homi_id }}
       if [ -e /dev/ublkc{{ config.smoke.ublk_id }} ]; then qublk del --dev-id {{ config.smoke.ublk_id }}; fi
-      rm -f /dev/shm{{ config.smoke.xal_shm_name }}_*
       modprobe {{ config.smoke.driver }}
       modprobe ublk_drv && test -c /dev/ublk-control
       mountpoint -q /dev/hugepages || mount -t hugetlbfs nodev /dev/hugepages
@@ -90,9 +88,8 @@ steps:
       command: start
       unit: xnvme-qublk@{{ config.smoke.ublk_id }}
 
-  # Remounted so that filperf, which decodes the XFS metadata on the device
-  # rather than asking the kernel, finds all of it there. Nothing changes it
-  # while xal-server runs, so no watch mode
+  # Remounted so that xal, which decodes the XFS metadata on the device rather
+  # than asking the kernel, finds all of it there
   - name: dataset
     run: |
       mkfs.xfs -f -K -m reflink=0 /dev/ublkb{{ config.smoke.ublk_id }}
@@ -102,20 +99,10 @@ steps:
       umount {{ config.smoke.mountpoint }}
       mount -o noatime /dev/ublkb{{ config.smoke.ublk_id }} {{ config.smoke.mountpoint }}
       df -h {{ config.smoke.mountpoint }}
-      printf '%s\n' 'log_level = 3' 'devices = [' '  { uri = "/dev/ublkb{{ config.smoke.ublk_id }}", shm_name = "{{ config.smoke.xal_shm_name }}", mountpoint = "{{ config.smoke.mountpoint }}" },' ']' '[xal]' 'watchmode = 0' > {{ config.smoke.xal_conf }}
-
-  # Its unit reports started when the process starts, before it has indexed
-  - name: xal_start
-    uses: daemon
-    with:
-      command: start
-      unit: xal-server
-      ready: "serving 1 device(s)"
 
   - name: daemons_check
     run: |
       test -b /dev/ublkb{{ config.smoke.ublk_id }}
-      ls -l /dev/shm{{ config.smoke.xal_shm_name }}_state
 
   - name: xnvmeperf_ublk
     uses: xnvmeperf
@@ -142,7 +129,6 @@ steps:
       device: "{{ config.smoke.pci_addr }}"
       mnt: "{{ config.smoke.mountpoint }}"
       homi_id: "{{ config.smoke.homi_id }}"
-      xal_shm: "{{ config.smoke.xal_shm_name }}"
       dataset: smoke
       batch_size: 8
       batches: 2
@@ -152,18 +138,11 @@ steps:
   # on its own
   - name: opends_example
     run: |
-      if [ -z "$(lspci -d 10de::0300; lspci -d 10de::0302)" ]; then echo "no NVIDIA GPU, skipping"; else OPENDS_AISIO_HOMI_ID={{ config.smoke.homi_id }} OPENDS_XAL_SHM={{ config.smoke.xal_shm_name }} {{ config.smoke.opends_example }} {{ config.smoke.mountpoint }}/smoke/c0/f0; fi
-
-  - name: xal_stop
-    uses: daemon
-    with:
-      command: stop
-      unit: xal-server
+      if [ -z "$(lspci -d 10de::0300; lspci -d 10de::0302)" ]; then echo "no NVIDIA GPU, skipping"; else OPENDS_AISIO_HOMI_ID={{ config.smoke.homi_id }} OPENDS_HOMI_MNT={{ config.smoke.mountpoint }} {{ config.smoke.opends_example }} {{ config.smoke.mountpoint }}/smoke/c0/f0; fi
 
   - name: unmount
     run: |
       umount {{ config.smoke.mountpoint }}
-      if ls /dev/shm{{ config.smoke.xal_shm_name }}_*; then echo "xal-server left its index behind"; exit 1; fi
 
   - name: qublk_stop
     uses: daemon
@@ -183,5 +162,5 @@ steps:
 
   - name: logs
     run: |
-      systemctl status --no-pager xnvme-homi@{{ config.smoke.homi_id }} xnvme-qublk@{{ config.smoke.ublk_id }} xal-server || true
-      journalctl --no-pager -b -u xnvme-homi@{{ config.smoke.homi_id }} -u xnvme-qublk@{{ config.smoke.ublk_id }} -u xal-server || true
+      systemctl status --no-pager xnvme-homi@{{ config.smoke.homi_id }} xnvme-qublk@{{ config.smoke.ublk_id }} || true
+      journalctl --no-pager -b -u xnvme-homi@{{ config.smoke.homi_id }} -u xnvme-qublk@{{ config.smoke.ublk_id }} || true

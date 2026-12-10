@@ -234,11 +234,11 @@ establish I/O queue pairs for direct command submission.
 
 Accelerators cannot interact directly with kernel metadata structures or perform
 pathname resolution. File extent information must therefore be extracted on
-the host. A separate host-resident component, ``xal-server``, does so and makes
-it available through shared memory. The host process driving the I/O
-translates file offsets into physical block ranges from that index, and hands
-the accelerator NVMe commands that already address those blocks. The kernel
-is not involved on the data path.
+the host. The host process driving the I/O does so with XAL, which maps a
+file's extents while it holds a read lease on the file, so a writer waits until
+the reads in flight are done. The process translates file offsets into physical
+block ranges from those extents, and hands the accelerator NVMe commands that
+already address those blocks. The kernel is not involved on the data path.
 
 HOMI is intentionally scoped as a reference implementation. It focuses on
 exposing and coordinating multiple I/O paths rather than on providing a complete

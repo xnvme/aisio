@@ -316,9 +316,9 @@ sufficient for the benchmarks in this suite.
 #### AiSIO / uPCIe (``bench_aisio.yaml``)
 
 ``configure_daemons.yaml`` prepares the system once. The workflow then starts
-``homi``, ``qublk`` and ``xal-server``, and the benchmark consists of two
-parts. First, synthetic random-read benchmarks are run with xnvmeperf through
-``homi`` using the ``upcie`` (buffers in host memory) and ``upcie-cuda``
+``homi`` and ``qublk``, and the benchmark consists of two parts. First,
+synthetic random-read benchmarks are run with xnvmeperf through ``homi`` using
+the ``upcie`` (buffers in host memory) and ``upcie-cuda``
 (buffers in GPU memory, via P2P) backends, both CPU-initiated, measuring raw
 I/O throughput on the uPCIe path. Second, all three datasets (tiktokish,
 imagenetish, filesize8gib) are loaded through FIL over the AiSIO path using

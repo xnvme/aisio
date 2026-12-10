@@ -33,18 +33,17 @@ Future Work lists what is known.
 | [uPCIe](https://github.com/safl/upcie)             | Kernel modules giving that driver access to GPU memory              |
 | [`homi`](https://xnvme.io/tools/homi/index.html)   | Control plane in xNVMe, holding a controller and sharing it         |
 | [`qublk`](https://xnvme.io/tools/qublk/index.html) | ublk server in xNVMe, offering the controller as a block device     |
-| [`xal-server`](https://github.com/xnvme/xal)       | Publishes the extents of a mounted XFS file system in shared memory |
+| [xal](https://github.com/xnvme/xal)                | Maps a file's extents on XFS, under a read lease on the file        |
 | [fil](https://github.com/xnvme/fil)                | Dataset reader, and the `filperf` benchmark                         |
 | [OpenDS](https://github.com/xnvme/opends)          | Vendor-neutral accelerator storage API, modeled on cuFile           |
 
-`homi`, `qublk` and `xal-server` are independent daemons, and they meet in one
-read path. `homi` holds the NVMe controller, so several processes can use it at
-once. `qublk` is one of those processes, and the kernel mounts the dataset
-volume from its `/dev/ublkb1`. `xal-server` indexes that file system, so a
-reader can find a file's blocks without going through the kernel. `filperf`
-looks up the file in the index and reads its blocks from the controller through
-`homi`, driven by the CPU (`aisio-cpu`), by the GPU (`aisio-gpu`), or peer to
-peer into GPU memory (`aisio-p2p`).
+`homi` and `qublk` are independent daemons, and they meet in one read path.
+`homi` holds the NVMe controller, so several processes can use it at once.
+`qublk` is one of those processes, and the kernel mounts the dataset volume from
+its `/dev/ublkb1`. `filperf` maps a file's blocks on that file system with xal,
+under a read lease, so writers wait while it reads. It reads the blocks from the
+controller through `homi`, driven by the CPU (`aisio-cpu`), by the GPU
+(`aisio-gpu`), or peer to peer into GPU memory (`aisio-p2p`).
 
 [docs/src/architecture.md](docs/src/architecture.md) describes the architecture
 in depth.
@@ -256,8 +255,8 @@ same order.
 
 What follows is in place, and the daemons it brings up are smoke-tested in
 CI, but it has not been run on the hardware at these pins, and it needs
-polish: the dataset benchmark, which brings in qublk, xal-server and fil on top
-of HOMI, and the OpenDS example. It needs Steps 1 to 6.
+polish: the dataset benchmark, which brings in qublk, xal and fil on top of
+HOMI, and the OpenDS example. It needs Steps 1 to 6.
 
 ### Set Up Datasets
 
@@ -296,9 +295,9 @@ cijoe --monitor \
     tasks/configure_daemons.yaml
 ```
 
-`bench_aisio.yaml` starts `homi`, `qublk` and `xal-server`, mounts the dataset
-volume from `/dev/ublkb1` instead of the kernel's NVMe block device, and stops
-them at the end. Nothing is formatted. The device stays bound to
+`bench_aisio.yaml` starts `homi` and `qublk`, mounts the dataset volume from
+`/dev/ublkb1` instead of the kernel's NVMe block device, and stops them at the
+end. Nothing is formatted. The device stays bound to
 `vfio-pci`, so bind it back to `nvme` before running `setup_dataset.yaml`
 again. If a run fails, run `configure_daemons.yaml` to stop what it left
 running.
@@ -319,8 +318,8 @@ cijoe --monitor \
 llama.cpp, from a cold page cache, and times it: with llama.cpp's own loaders,
 `mmap`, `none` and `dio`, which read the model into host memory and copy it
 into VRAM, and with OpenDS's, `opends`, which has the drive write it into VRAM
-over P2P, with HOMI holding the drive, the XFS mounted from qublk and
-xal-server finding the file's extents. llama.cpp comes from a fork with the
+over P2P, with HOMI holding the drive, the XFS mounted from qublk and xal
+mapping the file's extents under a lease. llama.cpp comes from a fork with the
 OpenDS loader; the task builds it. [docs/src/implementation.md](docs/src/implementation.md#opends)
 describes OpenDS.
 

@@ -14,13 +14,11 @@ release = "26.11"
 driver = "vfio-pci"
 homi_id = 1
 ublk_id = 1
-xal_shm_name = "/xal_dev0"
 # Sized for aisio-cpu's buffers on filesize8gib
 homi_heap_size = 9663676416
 hugepages = 5120
 # where the xnvme-homi@ and xnvme-qublk@ units read homi-<id>.conf and qublk-<id>.conf
 xnvme_confdir = "/usr/local/etc/xnvme"
-xal_conf = "/usr/local/etc/xal/xal-server.conf"
 
 # The script in xNVMe's toolbox/pkgs that installs its dependencies on [os]
 [xnvme]
