@@ -23,14 +23,12 @@ mountpoint = "/mnt/llama"
 # its ublk device id
 homi_id = 42
 ublk_id = 42
-xal_shm_name = "/xal_llama"
 homi_heap_size = 1073741824
 hugepages = 2048
 xnvme_confdir = "/usr/local/etc/xnvme"
 # OpenDS's backend has no runpath; without this the dynamic linker may find
 # another xNVMe and xal than homi's
 libdir = "/usr/local/lib/x86_64-linux-gnu"
-xal_conf = "/usr/local/etc/xal/xal-server.conf"
 repetitions = 5
 prompt = "What is the capital of France?"
 # llama.cpp cannot see the GPU heap of OpenDS's backend when it fits the model

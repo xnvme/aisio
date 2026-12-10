@@ -12,10 +12,8 @@ mountpoint = "/mnt/smoke"
 homi_id = 1
 # Equal to homi_id, as the xnvme-qublk@<ublk_id> unit wants xnvme-homi@<ublk_id>
 ublk_id = 1
-xal_shm_name = "/xal_smoke"
 hugepages = 512
 # Where 'setup_aisio.yaml' builds it; meson does not install examples
 opends_example = "/root/aisio/opends/builddir/sync_read_example"
-# Under meson's default prefix, where setup_aisio.yaml installs xNVMe and xal
+# Under meson's default prefix, where setup_aisio.yaml installs xNVMe
 xnvme_confdir = "/usr/local/etc/xnvme"
-xal_conf = "/usr/local/etc/xal/xal-server.conf"

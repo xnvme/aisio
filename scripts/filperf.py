@@ -29,7 +29,6 @@ def add_args(parser: ArgumentParser):
     parser.add_argument("--queue_depth", type=int, default=128)
     parser.add_argument("--iosize", type=int, default=4096)
     parser.add_argument("--homi_id", type=int, default=1)
-    parser.add_argument("--xal_shm", type=str, default="/xal_dev0")
     parser.add_argument("--repetitions", type=int, default=1)
     parser.add_argument("--copy_to_gpu", action=StringToBoolAction, default=True)
     parser.add_argument("--mnt", type=str, default=None)
@@ -38,15 +37,15 @@ def add_args(parser: ArgumentParser):
 def get_opts(args, backend):
     """
     The options of 'backend': posix and cufile read through the file system; the
-    aisio ones read the controller through the homi server holding it, finding
-    the extents in the index xal-server publishes
+    aisio ones read the controller through the homi server holding it, mapping
+    each file's extents under a read lease
     """
 
     out = ""
     if backend == "posix":
         out += "--buffered "
     elif backend in ("aisio-cpu", "aisio-gpu", "aisio-p2p"):
-        out += f"--homi-id {args.homi_id} --xal-shm {args.xal_shm} "
+        out += f"--homi-id {args.homi_id} "
         if backend == "aisio-gpu":
             out += f"--gpu-nqueues {args.gpu_nqueues} "
         if backend == "aisio-cpu" and args.copy_to_gpu:
