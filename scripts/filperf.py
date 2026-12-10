@@ -57,7 +57,8 @@ def get_opts(args, backend):
 
 
 def main(args, cijoe):
-    prefix = "echo 3 > /proc/sys/vm/drop_caches;"
+    # A batch holds a descriptor open per file
+    prefix = "echo 3 > /proc/sys/vm/drop_caches; ulimit -n 65536;"
 
     mountpoint = args.mnt or cijoe.getconf("filesystems.dset.mountpoint")
     datadir = f"{mountpoint}/{args.dataset}" if mountpoint else args.dataset

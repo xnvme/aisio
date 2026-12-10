@@ -54,8 +54,8 @@ files = [
 source_dir = "/root/models_src/llama33-70b/Llama-3.3-70B-Instruct-Q6_K"
 
 # TEMPORARY: llama.cpp with the OpenDS loader, '--load-mode opends', from
-# fmma/llama.cpp's release for OpenDS 0.2.0, as upstream has none
+# fmma/llama.cpp, as upstream has none
 [llama.repository]
 remote = "https://github.com/fmma/llama.cpp"
-tag = "opends-0.2.0-b12034"
+tag = "opends-b12034"
 path = "/root/aisio/llama.cpp"
