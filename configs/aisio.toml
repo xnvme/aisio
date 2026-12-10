@@ -44,19 +44,19 @@ version = "0.12.1"
 
 [xal.repository]
 remote = "https://github.com/xnvme/xal"
-tag = "v0.4.0"
+tag = "v0.5.1"
 path = "/root/aisio/xal"
 
 [fil.repository]
 remote = "https://github.com/xnvme/fil"
-tag = "v0.7.0"
+tag = "v0.8.0"
 path = "/root/aisio/fil"
 
 # Its aisio backend and examples need CUDA; without it only the reference
 # backend is built
 [opends.repository]
 remote = "https://github.com/xnvme/opends"
-tag = "v0.4.0"
+tag = "v0.6.0"
 path = "/root/aisio/opends"
 
 # The SPDK xNVMe bundles in its spdk.wrap at the tag above, so bdevperf and
