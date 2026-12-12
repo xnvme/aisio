@@ -1,0 +1,101 @@
+# SPDX-FileCopyrightText: Samsung Electronics Co., Ltd
+#
+# SPDX-License-Identifier: BSD-3-Clause
+
+doc: |
+  Bounce buffer overhead: raw drive with xnvmeperf
+  ================================================
+
+  xnvmeperf reads the drive of [filesystems.dset] at random, at each I/O size
+  in [bounce_overhead].iosizes, along three paths into GPU memory. They are a
+  bounce buffer in host memory, CPU-initiated P2P I/O and GPU-initiated I/O.
+  The CPU-initiated paths run on [bounce_overhead].cpulist.
+  scripts/bounce_overhead.py describes the paths.
+
+  Format the drive first, to its 512 B LBA format. Run this before
+  'setup_dataset.yaml' writes the datasets to it:
+
+    cijoe --monitor \
+      -c configs/transport.toml \
+      -c configs/aisio.toml \
+      -c configs/datasets.toml \
+      -c configs/bounce_overhead_dellr760.toml \
+      tasks/bench_bounce_overhead_xnvmeperf.yaml
+
+  The runs are recorded in 'results_dir' below, on the initiator. A step that
+  stopped part way resumes when run again. Empty the directory before measuring
+  with other parameters or hardware. 'collect' summarizes all runs in it,
+  including the filperf runs, in artifacts/bounce-overhead.json.
+
+steps:
+  - name: stack_check
+    uses: stack_check
+
+  - name: system
+    run: |
+      iommu show
+      xnvme env library
+      nvidia-smi -L
+      for f in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do echo performance > $f; done
+      ! grep -Hvx performance /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor
+
+  - name: daemons_stop
+    run: |
+      systemctl stop 'xnvme-homi@*' 'xnvme-qublk@*'
+
+  - name: drive_guard
+    uses: drive_guard
+    with:
+      devices: ["{{ config.filesystems.dset.pci_addr }}"]
+
+  - name: bind
+    run: |
+      modprobe vfio-pci
+      devbind --device {{ config.filesystems.dset.pci_addr }} --bind vfio-pci
+      lspci -Dk -d ::0108
+
+  - name: homi_start
+    run: |
+      sync; echo 3 > /proc/sys/vm/drop_caches; echo 1 > /proc/sys/vm/compact_memory
+      hugepages setup --count {{ config.aisio.hugepages }}
+      n=$(cat /proc/sys/vm/nr_hugepages); [ "$n" -ge {{ config.aisio.hugepages }} ] || { echo "only $n of {{ config.aisio.hugepages }} hugepages could be reserved"; exit 1; }
+      mkdir -p {{ config.aisio.xnvme_confdir }}
+      printf '%s\n' 'HOMI_DEVICES={{ config.filesystems.dset.pci_addr }}' 'HOMI_OPTS=--be upcie --host-heap-size {{ config.aisio.homi_heap_size }}' > {{ config.aisio.xnvme_confdir }}/homi-{{ config.bounce_overhead.homi_id }}.conf
+      systemctl reset-failed xnvme-homi@{{ config.bounce_overhead.homi_id }} || true
+      systemctl start xnvme-homi@{{ config.bounce_overhead.homi_id }}
+      systemctl status --no-pager xnvme-homi@{{ config.bounce_overhead.homi_id }}
+
+  - name: bounce
+    uses: bounce_overhead
+    with: &bounce
+      tool: xnvmeperf
+      path: bounce
+      results_dir: &results-dir "{{ local.env.HOME }}/bounce-overhead-results"
+      devices: ["{{ config.filesystems.dset.pci_addr }}"]
+      cpulists: ["{{ config.bounce_overhead.cpulist }}"]
+      iosizes: ["{{ config.bounce_overhead.iosizes | join(' ') }}"]
+      qdepth: "{{ config.bounce_overhead.qdepth }}"
+      nqueues: "{{ config.bounce_overhead.nqueues }}"
+      homi_id: "{{ config.bounce_overhead.homi_id }}"
+
+  - name: p2p
+    uses: bounce_overhead
+    with:
+      <<: *bounce
+      path: p2p
+
+  - name: gpu
+    uses: bounce_overhead
+    with:
+      <<: *bounce
+      path: gpu
+
+  - name: homi_stop
+    run: |
+      systemctl stop xnvme-homi@{{ config.bounce_overhead.homi_id }}
+      r=$(systemctl show -p Result --value xnvme-homi@{{ config.bounce_overhead.homi_id }}); echo "Result=$r"; [ "$r" = success ]
+
+  - name: collect
+    uses: bounce_overhead_collect
+    with:
+      results_dir: *results-dir
