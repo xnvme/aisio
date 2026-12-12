@@ -329,3 +329,19 @@ keywords = {Resource sharing, composable infrastructure, I/O disaggregation, NTB
   url          = {https://github.com/ScaleX-IO/uGDS},
   note         = {User-space GPU-direct storage library exposing a cuFile/GDS-compatible API over raw NVMe block devices; derived from the BaM and ssd-gpu-dma code bases.}
 }
+
+@misc{dmabuf-revoke,
+  title        = {{dma-buf: Use revoke mechanism to invalidate shared buffers}},
+  author       = {Romanovsky, Leon},
+  howpublished = {\url{https://ratatoskr.run/linux-iommu/2026/01/3395611/t}},
+  year         = {2026},
+  note         = {Patch series, version 7, merged in Linux 7.1}
+}
+
+@misc{vfio-dmabuf-mmap,
+  title        = {{vfio/pci: Add mmap() for DMABUFs}},
+  author       = {Evans, Matt},
+  howpublished = {\url{https://patchew.org/linux/20261006193643.76330-1-matt@ozlabs.org/}},
+  year         = {2026},
+  note         = {Patch series, version 8, posted 6 October 2026}
+}

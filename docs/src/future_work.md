@@ -27,6 +27,67 @@ described in Section {ref}`sec-architecture` becomes possible on identical
 hardware — an evaluation that would clarify the performance and operational
 trade-offs between the two approaches.
 
+(sec-future-dmabuf-revoke)=
+## Revoking Exported Device Memory
+
+P2P I/O into GPU memory needs the GPU memory as a dma-buf, which the NVMe
+controller's DMA mapping is made from. The vendor's kernel driver exports
+it, as with CUDA and HIP today. When the GPU is driven from user space
+through vfio-pci instead, the user-space driver exports a range of the GPU's
+BAR with vfio-pci's `VFIO_DEVICE_FEATURE_DMA_BUF`, which Linux has since
+version 6.19. A user-space driver that serves several clients from one GPU
+allocates device memory for each client and exports a client's memory on
+request.
+
+A dma-buf can outlive the memory it was exported from. The client can pass
+the file descriptor on, and an importer can hold the dma-buf after the
+client frees the memory or exits. The driver cannot see when the last copy
+of the dma-buf is closed. If the driver gave the same memory to another
+client, whoever still holds the old dma-buf could read and write that
+client's memory. To keep clients apart, the driver has to revoke the
+dma-buf before it reuses the memory.
+
+### What Linux supports today
+
+Linux cannot revoke a single dma-buf of vfio-pci. vfio-pci revokes the
+dma-bufs of a device only all at once: when the device's memory decoding is
+turned off, for a reset, and in a low power state. After a reset with
+`VFIO_DEVICE_RESET`, vfio-pci restores the device's dma-bufs, so a reset does
+not end an old one. Only the close of the vfio device ends them for good.
+Since Linux 7.1, vfio-pci fails the attach of an importer that cannot handle a
+revocation in bounded time {cite}`dmabuf-revoke`, so every importer of a
+vfio-pci dma-buf already supports revocation. This report read the
+vfio-pci code of Linux 7.4-rc7 for the statements in this paragraph.
+
+What a driver can do today is keep memory that a client ever exported out
+of its allocator:
+
+* The memory does not return to the allocator when the client frees it or
+  exits, but only when the driver closes the device.
+* The memory stays charged to the quota of the user whose client exported
+  it. A client that allocates, exports and frees in a loop then exhausts
+  only its own user's quota, and cannot take memory from other users.
+* A driver that lets clients export gives its users quotas that together do
+  not exceed the device's memory.
+
+The cost is device memory that stays unused from the free until the driver
+closes the device.
+
+### What is proposed
+
+The patch series "vfio/pci: Add mmap() for DMABUFs" {cite}`vfio-dmabuf-mmap`
+adds the missing interface. Its last patch adds the VFIO device feature
+`VFIO_DEVICE_FEATURE_DMA_BUF_REVOKE`, which takes the file descriptor of a
+dma-buf exported from the same device. After it succeeds, vfio-pci fails
+every later `mmap()`, map and attach of that dma-buf, and a reset does not
+restore it. Version 8 of the series was posted on 6 October 2026 and had no
+Reviewed-by or Acked-by tags. It is not in Linux 7.4-rc7, nor in the VFIO
+tree's `next` branch as of 10 December 2026. With that feature, a driver
+revokes an exported dma-buf when the client frees the memory, waits until
+the importers have detached, and returns the memory to its allocator.
+Keeping exported memory out of the allocator then remains necessary only on
+kernels without the feature.
+
 ## Broader Accelerator Support
 
 Device-initiated I/O is developed and validated against NVIDIA GPUs, using CUDA
