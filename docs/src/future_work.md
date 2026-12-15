@@ -27,6 +27,91 @@ described in Section {ref}`sec-architecture` becomes possible on identical
 hardware — an evaluation that would clarify the performance and operational
 trade-offs between the two approaches.
 
+(sec-future-iommufd-map-file)=
+## Mapping dma-bufs into an IOMMU with IOMMU_IOAS_MAP_FILE
+
+A user-space NVMe driver on vfio-pci and iommufd maps the memory that the
+controller accesses by DMA into an I/O address space (IOAS) of iommufd.
+`IOMMU_IOAS_MAP` takes a virtual address of the process and pins the pages
+behind it. Before Linux 6.19, iommufd had no way to map memory of another
+PCIe device for P2P DMA. The help text of the kernel option
+`IOMMUFD_VFIO_CONTAINER` lists "peer-to-peer DMA mapping" among the features
+that iommufd lacks compared with the VFIO type1 container.
+
+xNVMe's upcie backend tries `IOMMU_IOAS_MAP_FILE` first for CUDA and HIP
+memory. Linux returns an error for those dma-bufs, as described below, so the
+backend falls back to one of uPCIe's two out-of-tree modules. With the IOMMU
+off or in identity mode, the dma-buf importer described in "Device Memory
+Physical Address Resolution via dma-buf Import" resolves the physical
+addresses of GPU memory. With an IOMMU that translates, the module
+iommu-map-pa inserts those addresses into the IOMMU domain of the NVMe
+controller, a domain that vfio-pci and iommufd own. uPCIe's documentation of
+iommu-map-pa states that this is a proof of concept and not a safe interface,
+since the mappings bypass the locking and accounting of vfio and iommufd.
+
+### What Linux supports
+
+Linux 6.13 added `IOMMU_IOAS_MAP_FILE` {cite}`iommufd-map-file`. It maps a
+range of a file, given by a file descriptor, an offset and a length, instead
+of a virtual address. In Linux 6.13 the file is a memfd, whose folios iommufd
+pins with `memfd_pin_folios()`.
+
+Linux 6.19 extended `IOMMU_IOAS_MAP_FILE` to dma-bufs, in the same release
+that added `VFIO_DEVICE_FEATURE_DMA_BUF` to vfio-pci. When the file
+descriptor is a dma-buf, iommufd attaches to it as a dynamic importer, pins
+it, and maps the physical range of the buffer into the IOAS. A process that
+owns both an NVMe controller and a GPU through vfio-pci can then export a
+range of the GPU's BAR as a dma-buf and map it into the IOAS of the NVMe
+controller, and the controller transfers data to and from the GPU's memory
+through the IOMMU without an out-of-tree module. iommufd handles a
+revocation: when vfio-pci revokes the dma-buf, iommufd removes its mappings
+from the IOMMU page tables. iommufd is therefore one of the revocable
+importers that vfio-pci requires since Linux 7.1.
+
+### Current limitations
+
+This report read the iommufd and vfio-pci code of Linux 7.4-rc7 for the
+following limitations.
+
+* vfio-pci is the only exporter that iommufd accepts. iommufd gets the
+  physical address of the buffer from vfio-pci's
+  `vfio_pci_dma_buf_iommufd_map()`, which returns `-EOPNOTSUPP` for a dma-buf
+  of any other exporter. A dma-buf that a GPU's kernel driver exports, such
+  as one from `cuMemGetHandleForAddressRange` or
+  `hipMemGetHandleForAddressRange`, cannot be mapped. The GPU has to be
+  driven from user space through vfio-pci, so the CUDA and HIP flows of this
+  report are not covered.
+* The dma-buf has to consist of a single physical range.
+  `vfio_pci_dma_buf_iommufd_map()` returns `-EOPNOTSUPP` for a dma-buf with
+  more than one range.
+* A single dma-buf cannot be revoked, as described in
+  {ref}`sec-future-dmabuf-revoke`, so iommufd removes its mappings only when
+  vfio-pci revokes every dma-buf of the device.
+
+### What is proposed
+
+Two patch series change how iommufd imports dma-bufs. Neither is in Linux
+7.4-rc7.
+
+The series "Add DMA-buf mapping types and convert vfio/iommufd to use them"
+{cite}`dmabuf-map-types` was posted as an RFC of 26 patches in February
+2026. It defines mapping types that an exporter offers and an importer
+selects, and moved iommufd from the call into vfio-pci to a type for a list
+of physical addresses, with a patch for dma-bufs of several ranges. Version
+3 of the series, posted in November 2026, dropped that type and its vfio
+and iommufd users, and lists a type for iommufd as future work.
+
+The series "dma-buf: Introduce dma_shared_buf and dma_addr_list to replace
+sg_table" {cite}`dmabuf-shared-buf` was posted as version 1 of 17 patches on
+11 December 2026, and describes itself as a rework of the mapping types
+series. It replaces `vfio_pci_dma_buf_iommufd_map()` with
+`dma_buf_map_shared_buf()`, which any exporter can implement with the
+`dma_shared_buf` helpers, and maps dma-bufs of several ranges. Its patches
+convert the dma-buf export of vfio-pci, RDMA and the Xe GPU driver to these
+helpers; amdgpu's dma-buf export is not among them, and NVIDIA's GPU driver
+is not in the kernel tree. With this series as posted, dma-bufs from CUDA
+and HIP would still not map through `IOMMU_IOAS_MAP_FILE`.
+
 (sec-future-dmabuf-revoke)=
 ## Revoking Exported Device Memory
 
