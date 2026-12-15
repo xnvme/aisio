@@ -112,6 +112,51 @@ helpers; amdgpu's dma-buf export is not among them, and NVIDIA's GPU driver
 is not in the kernel tree. With this series as posted, dma-bufs from CUDA
 and HIP would still not map through `IOMMU_IOAS_MAP_FILE`.
 
+(sec-future-io-uring-dmabuf)=
+## Registering dma-bufs with io_uring
+
+The routes above give a user-space NVMe driver access to GPU memory. Linux 7.4
+adds a route through the kernel's NVMe driver {cite}`io-uring-dmabuf`. A
+process registers a dma-buf with an io_uring instance as a fixed buffer, with
+`IORING_REGISTER_BUFFERS_UPDATE`, the descriptor type `IO_REGBUF_TYPE_DMABUF`,
+the dma-buf's file descriptor and the file descriptor of the block device that
+the I/O targets. The nvme-pci driver attaches to the dma-buf for the
+controller. The fixed-buffer read and write operations of io_uring then
+transfer data between the namespace and the dma-buf, without a bounce buffer
+in host memory. The series is merged in Linux 7.4-rc7. xNVMe's
+`io_uring_dmabuf` backend registers CUDA and HIP memory this way; liburing has
+no release with the interface yet, so xNVMe defines the descriptor itself.
+
+### What it supports
+
+The nvme-pci driver accepts a dma-buf of any exporter that maps it for the
+controller: it attaches with `allow_peer2peer` set, reads the DMA addresses
+from the exporter's scatterlist, and does not check which driver exported
+the dma-buf. A dma-buf from `cuMemGetHandleForAddressRange` or
+`hipMemGetHandleForAddressRange`, for which `IOMMU_IOAS_MAP_FILE` returns an
+error, can therefore be registered. The nvme-pci driver attaches as a
+dynamic importer that handles a revocation of the dma-buf, so vfio-pci
+accepts it as an importer since Linux 7.1.
+
+### Current limitations
+
+This report read the io_uring, block and nvme-pci code of Linux 7.4-rc7 for
+the following limitations.
+
+* The I/O targets a block device opened with `O_DIRECT`, through the
+  kernel's NVMe driver. A user-space NVMe driver, such as one on vfio-pci,
+  does not use this route.
+* Only the fixed-buffer read and write operations accept a dma-buf
+  buffer. NVMe passthrough through `IORING_OP_URING_CMD` does not.
+* The dma-buf is at most 4 GiB (`UINT_MAX` bytes), a multiple of 4 KiB in
+  size, and every range of its scatterlist is aligned to 4 KiB.
+* When the IOMMU translates for the controller, xNVMe's backend adds the
+  dma-buf's physical addresses to the controller's IOMMU domain with the
+  out-of-tree iommu-map-pa module, at IOVAs equal to the physical addresses.
+  xNVMe's source states that the kernel hands the controller the physical
+  addresses of the dma-buf. This report has not determined whether the
+  exporter or the kernel is the cause.
+
 (sec-future-dmabuf-revoke)=
 ## Revoking Exported Device Memory
 
