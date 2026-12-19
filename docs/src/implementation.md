@@ -180,6 +180,30 @@ page count, followed by ``DMABUF_IMPORT_GET_MAP`` to retrieve an array of
 runtime translation from any device memory virtual address to the corresponding
 physical address.
 
+For HIP device memory on AMD GPUs, xNVMe's ``upcie-hip`` backend uses the same
+importer. The flow below is that of xNVMe v0.8.1, which this repository pins,
+and of uPCIe v0.12.1, which xNVMe v0.8.1 pins. uPCIe's HIP heap allocates
+device memory up front with ``hipMalloc`` and exports it as a dma-buf file
+descriptor via ``hipMemGetHandleForAddressRange`` with the
+``hipMemRangeHandleTypeDmaBufFd`` handle type. It imports the file descriptor
+with ``dmabuf_import_attach`` and reads the physical addresses with
+``dmabuf_get_lut``. The backend allocates I/O buffers from this heap. A buffer
+that the application allocated itself with ``hipMalloc`` is registered
+instead: xNVMe finds the allocation that holds the buffer with
+``hipMemGetAddressRange``, exports that allocation as a dma-buf in whole host
+pages, and uPCIe imports it in the same way. When xNVMe is a client of
+xnvme-homi, it passes the dma-buf file descriptor to xnvme-homi instead of
+importing it itself.
+
+ROCm reports a device page size of 4 KiB, but uPCIe's translation table for
+HIP memory (``dmamem_hip.h``) has one entry per 2 MiB. In uPCIe's
+measurements no physically contiguous run of an export was shorter than
+4 MiB, so a 2 MiB window never spans two runs, and the table reserves 1 GiB of
+address space where a 4 KiB granularity would reserve 512 GiB. At
+initialization, uPCIe checks that the GPU's largest BAR is at least as large
+as the GPU's memory and fails otherwise, since the NVMe controller accesses
+device memory through that BAR.
+
 ### xnvmeperf Device-Initiated Benchmarking
 
 xnvmeperf integrates device-initiated I/O through its ``cuda-run`` subcommand.

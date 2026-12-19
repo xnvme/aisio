@@ -329,3 +329,51 @@ keywords = {Resource sharing, composable infrastructure, I/O disaggregation, NTB
   url          = {https://github.com/ScaleX-IO/uGDS},
   note         = {User-space GPU-direct storage library exposing a cuFile/GDS-compatible API over raw NVMe block devices; derived from the BaM and ssd-gpu-dma code bases.}
 }
+
+@misc{dmabuf-revoke,
+  title        = {{dma-buf: Use revoke mechanism to invalidate shared buffers}},
+  author       = {Romanovsky, Leon},
+  howpublished = {\url{https://ratatoskr.run/linux-iommu/2026/01/3395611/t}},
+  year         = {2026},
+  note         = {Patch series, version 7, merged in Linux 7.1}
+}
+
+@misc{vfio-dmabuf-mmap,
+  title        = {{vfio/pci: Add mmap() for DMABUFs}},
+  author       = {Evans, Matt},
+  howpublished = {\url{https://patchew.org/linux/20261006193643.76330-1-matt@ozlabs.org/}},
+  year         = {2026},
+  note         = {Patch series, version 8, posted 6 October 2026}
+}
+
+@misc{iommufd-map-file,
+  title        = {{iommufd: Add IOMMU_IOAS_MAP_FILE}},
+  author       = {Sistare, Steve},
+  howpublished = {\url{https://patch.msgid.link/r/1729861919-234514-8-git-send-email-steven.sistare@oracle.com}},
+  year         = {2024},
+  note         = {Merged in Linux 6.13}
+}
+
+@misc{dmabuf-map-types,
+  title        = {{Add DMA-buf mapping types and convert vfio/iommufd to use them}},
+  author       = {Gunthorpe, Jason},
+  howpublished = {\url{https://lwn.net/Articles/1059366/}},
+  year         = {2026},
+  note         = {Patch series, RFC, posted February 2026; version 3 by Alistair Popple at \url{https://ratatoskr.run/dri-devel/2026/11/17989561}}
+}
+
+@misc{dmabuf-shared-buf,
+  title        = {{dma-buf: Introduce dma\_shared\_buf and dma\_addr\_list to replace sg\_table}},
+  author       = {Popple, Alistair},
+  howpublished = {\url{https://ratatoskr.run/dri-devel/2026/12/18137767}},
+  year         = {2026},
+  note         = {Patch series, version 1, posted 11 December 2026}
+}
+
+@misc{io-uring-dmabuf,
+  title        = {{io\_uring/rsrc: add dmabuf backed registered buffers}},
+  author       = {Begunkov, Pavel},
+  howpublished = {\url{https://patch.msgid.link/4aa230df871ee275536f367087b44ebfebb88cc1.1791975048.git.asml.silence@gmail.com}},
+  year         = {2026},
+  note         = {Part of the io\_uring dma-buf series, merged in Linux 7.4}
+}
